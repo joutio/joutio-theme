@@ -1,3 +1,9 @@
+## [0.0.3](https://github.com/joutio/joutio-theme/compare/v0.0.2...v0.0.3) (2026-12-03)
+
+### Performance Improvements
+
+* **deps:** bump joutio-parent to 0.0.3 ([326d572](https://github.com/joutio/joutio-theme/commit/326d57226ed45a4115cf2b3ef3b7246ee932cd68))
+
 ## [0.0.2](https://github.com/joutio/joutio-theme/compare/v0.0.1...v0.0.2) (2026-12-03)
 
 ### Bug Fixes
