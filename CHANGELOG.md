@@ -1,3 +1,14 @@
+## [0.1.0](https://github.com/joutio/joutio-theme/compare/v0.0.3...v0.1.0) (2026-12-03)
+
+### ⚠ BREAKING CHANGES
+
+* **theme:** GetTopicStatsQuery, GetTopicTeamQuery, GetTopicQueueQuery,
+GetQuestionReportsQuery and every resource *Response are removed.
+
+### Features
+
+* **theme:** serve the topic records and their domain events ([4c94e79](https://github.com/joutio/joutio-theme/commit/4c94e792dccb38b11ddf376822365de06d17226d))
+
 ## [0.0.3](https://github.com/joutio/joutio-theme/compare/v0.0.2...v0.0.3) (2026-12-03)
 
 ### Performance Improvements
