@@ -23,12 +23,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Thread de signalements d'un joueur sur une question.
+ * Le fil des signalements d'une question, de tous les joueurs.
  *
- * <p>L'identifiant est déterministe ({@link QuestionReportRules#threadId}) : toutes les
- * commandes d'un même couple joueur × question atterrissent sur le même agrégat. Un seul
- * signalement peut être {@code OPEN} à la fois ; après clôture, un nouveau signalement peut être
- * déposé et l'historique est conservé dans le read model.</p>
+ * <p>L'identifiant est déterministe ({@link QuestionReportRules#threadId}) : tous les signalements d'une question
+ * atterrissent sur le même agrégat. Un joueur n'a qu'un signalement {@code OPEN} à la fois sur la question ; après
+ * clôture, il peut en déposer un nouveau, et l'historique est conservé.</p>
  */
 @Aggregate
 public class QuestionReportThreadAggregate {
@@ -37,9 +36,9 @@ public class QuestionReportThreadAggregate {
     private String threadId;
     private String questionId;
     private String topicId;
-    private String reporterId;
     private final Map<String, QuestionReportStatus> reports = new HashMap<>();
-    private String currentOpenReportId;
+    /** Le signalement ouvert de chaque joueur. */
+    private final Map<String, String> openByReporter = new HashMap<>();
 
     protected QuestionReportThreadAggregate() {
     }
@@ -47,8 +46,9 @@ public class QuestionReportThreadAggregate {
     @CommandHandler
     @CreationPolicy(AggregateCreationPolicy.CREATE_IF_MISSING)
     public QuestionReportResult handle(QuestionReportCommand.ReportQuestionCommand command) {
-        if (currentOpenReportId != null) {
-            return new QuestionReportResult(currentOpenReportId, false);
+        String open = openByReporter.get(command.reporterId());
+        if (open != null) {
+            return new QuestionReportResult(open, false);
         }
         QuestionReportRules.reportViolation(command.reasons(), command.comment()).ifPresent(detail -> {
             throw new QuestionReportProblems.InvalidQuestionReportProblem(command.threadId(), detail);
@@ -92,10 +92,13 @@ public class QuestionReportThreadAggregate {
         AggregateLifecycle.apply(new QuestionReportEvent.QuestionReportReviewedEvent(
                 command.threadId(),
                 command.reportId(),
+                questionId,
+                topicId,
                 command.resolution().status(),
                 requester.userId(),
                 command.note(),
-                command.reviewedAt()));
+                command.reviewedAt(),
+                openByReporter.size() - 1));
     }
 
     @EventSourcingHandler
@@ -103,16 +106,13 @@ public class QuestionReportThreadAggregate {
         this.threadId = event.threadId();
         this.questionId = event.questionId();
         this.topicId = event.topicId();
-        this.reporterId = event.reporterId();
         this.reports.put(event.reportId(), QuestionReportStatus.OPEN);
-        this.currentOpenReportId = event.reportId();
+        this.openByReporter.put(event.reporterId(), event.reportId());
     }
 
     @EventSourcingHandler
     public void on(QuestionReportEvent.QuestionReportReviewedEvent event) {
         this.reports.put(event.reportId(), event.status());
-        if (event.reportId().equals(this.currentOpenReportId)) {
-            this.currentOpenReportId = null;
-        }
+        this.openByReporter.values().remove(event.reportId());
     }
 }

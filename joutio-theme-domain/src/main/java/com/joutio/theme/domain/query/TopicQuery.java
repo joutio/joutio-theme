@@ -23,11 +23,14 @@ public interface TopicQuery {
             String nameQuery, TopicCategory category, String followedBy, TopicSort sort, int page, int size)
             implements TopicQuery {}
 
-    /**
-     * Les sujets suivis par le joueur ({@link com.joutio.theme.domain.model.FollowedTopicsResponse}), puis chaque
-     * suivi ou abandon en {@code EventEnvelope<FollowedTopicsEventResponse>}.
-     */
+    /** Les suivis en cours du joueur ({@code List<TopicFollow>}), les plus récents d'abord, lus une fois. */
     record GetFollowedTopicsQuery(String userId) implements TopicQuery {}
+
+    /**
+     * Le suivi d'un sujet par un joueur ({@link com.joutio.theme.domain.model.TopicFollow}), clé {@code joueur:sujet},
+     * {@code null} s'il ne l'a jamais suivi ; puis ses événements.
+     */
+    record GetTopicFollowQuery(String followId) implements TopicQuery {}
 
     /**
      * Sujets recommandés pour des centres d'intérêt, en cartes : pour chaque univers, dans l'ordre donné, ses
@@ -62,36 +65,24 @@ public interface TopicQuery {
     /** Query pour récupérer un thème par son ID */
     record GetTopicByIdQuery(String topicId) {}
 
-    /**
-     * Le sujet en ressource ({@link com.joutio.theme.domain.model.TopicResponse}, {@code null} s'il n'existe pas), puis
-     * chaque nouvelle valeur entière.
-     */
+    /** Le sujet ({@link com.joutio.theme.domain.model.Topic}), {@code null} s'il n'existe pas ; puis ses événements. */
     record GetTopicQuery(String topicId) implements TopicQuery {}
 
     /**
-     * Les compteurs du sujet ({@link com.joutio.theme.domain.model.TopicStatsResponse}), puis chaque nouvelle valeur
-     * entière.
+     * La popularité du sujet ({@link com.joutio.theme.domain.model.TopicPopularity}), {@code null} tant que rien n'est
+     * compté ; puis ses événements.
      */
-    record GetTopicStatsQuery(String topicId) implements TopicQuery {}
+    record GetTopicPopularityQuery(String topicId) implements TopicQuery {}
 
     /**
-     * L'équipe du sujet en ressource ({@link com.joutio.theme.domain.model.TopicTeamResponse}, {@code null} si le sujet
-     * n'existe pas), puis chaque nouvelle valeur entière.
+     * Ce qui attend l'équipe du sujet ({@link com.joutio.theme.domain.model.TopicModeration}), {@code null} tant que
+     * rien n'est compté ; puis ses événements.
      */
-    record GetTopicTeamQuery(String topicId) implements TopicQuery {}
+    record GetTopicModerationQuery(String topicId) implements TopicQuery {}
 
     /** Les membres du sujet et leur rôle ({@link com.joutio.theme.domain.model.TopicTeam}), pour vérifier une commande. */
     record GetTopicMembersQuery(String topicId) {}
 
-    /**
-     * Les sujets dont le joueur est membre ({@link com.joutio.theme.domain.model.TopicsByMemberResponse}), puis chaque
-     * entrée ou sortie en {@code EventEnvelope<TopicsByMemberEventResponse>}.
-     */
+    /** Les sujets dont le joueur est membre ({@code List<Topic>}), lus une fois. */
     record GetTopicsByMemberQuery(String userId) implements TopicQuery {}
-
-    /**
-     * La file du sujet ({@link com.joutio.theme.domain.model.TopicQueueResponse}), puis chaque nouvelle valeur
-     * entière.
-     */
-    record GetTopicQueueQuery(String topicId) implements TopicQuery {}
 }

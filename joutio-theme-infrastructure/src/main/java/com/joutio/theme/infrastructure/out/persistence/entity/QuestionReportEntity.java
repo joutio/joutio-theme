@@ -85,4 +85,8 @@ public class QuestionReportEntity {
 
     @Column(name = "resolution_note", length = 500)
     private String resolutionNote;
+
+    /** Séquence du dernier événement du fil de la question appliqué à ce signalement. */
+    @Column(name = "version", nullable = false)
+    private long version;
 }

@@ -29,7 +29,9 @@ public record QuestionReport(
         Instant createdAt,
         String reviewedBy,
         Instant reviewedAt,
-        String resolutionNote
+        String resolutionNote,
+        /** Séquence du dernier événement du fil de la question appliqué à ce signalement. */
+        long version
 ) {
 
     public QuestionReport {

@@ -11,8 +11,9 @@ import lombok.Setter;
 import java.time.Instant;
 
 /**
- * Les suivis de sujets (clé naturelle), read model de {@code TopicFollowAggregate} : source du compteur
- * {@code topic_entry.followers_counter}, de la ressource {@code followed-topics} et du filtre « suivis » du catalogue.
+ * Le suivi d'un sujet par un joueur ({@code TopicFollowAggregate}) : la ligne reste après « ne plus suivre », avec
+ * {@code followed} à faux. Source de la ressource {@code topic-follow}, de la liste des sujets suivis et du filtre
+ * « suivis » du catalogue.
  */
 @Getter
 @Setter
@@ -24,12 +25,13 @@ public class TopicFollowerRefEntity {
     @EmbeddedId
     private TopicFollowerRefId id;
 
-    /** Début du suivi : ordre de la ressource {@code followed-topics}. */
+    @Column(name = "followed", nullable = false)
+    private boolean followed;
+
+    /** Dernier suivi ou dernier abandon : ordre de la liste des sujets suivis. */
     @Column(name = "followed_at", nullable = false)
     private Instant followedAt;
 
-    public TopicFollowerRefEntity(TopicFollowerRefId id, Instant followedAt) {
-        this.id = id;
-        this.followedAt = followedAt;
-    }
+    @Column(name = "version", nullable = false)
+    private long version;
 }

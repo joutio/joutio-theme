@@ -24,11 +24,4 @@ public class TopicPlayedGameRefRepositoryAdapter implements TopicPlayedGameRefRe
             return;
         }
         repository.save(new TopicPlayedGameRefEntity(gameId, topicId, playedAt));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public int countByTopicId(String topicId) {
-        return repository.countByTopicId(topicId);
-    }
-}
+    }}

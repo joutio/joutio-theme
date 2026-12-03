@@ -32,6 +32,7 @@ public final class QuestionReportEntityMapper {
                 .reviewedBy(entity.getReviewedBy())
                 .reviewedAt(entity.getReviewedAt())
                 .resolutionNote(entity.getResolutionNote())
+                .version(entity.getVersion())
                 .build();
     }
 
@@ -54,6 +55,7 @@ public final class QuestionReportEntityMapper {
         entity.setReviewedBy(report.reviewedBy());
         entity.setReviewedAt(report.reviewedAt());
         entity.setResolutionNote(report.resolutionNote());
+        entity.setVersion(report.version());
         return entity;
     }
 
@@ -66,6 +68,7 @@ public final class QuestionReportEntityMapper {
         entity.setReviewedBy(report.reviewedBy());
         entity.setReviewedAt(report.reviewedAt());
         entity.setResolutionNote(report.resolutionNote());
+        entity.setVersion(report.version());
     }
 
     private static QuestionReportSnapshot readSnapshot(String json, ObjectMapper objectMapper) {

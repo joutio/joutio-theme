@@ -2,6 +2,8 @@ package com.joutio.theme.domain.model;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Map;
 
 /**
@@ -17,9 +19,8 @@ public record AdminTopicOptionResponse(
         boolean closed
 ) {
 
-    public static AdminTopicOptionResponse of(Topic topic) {
-        int approved = topic.questionsCounter() == null ? 0
-                : topic.questionsCounter().getOrDefault(QuestionStatus.APPROVED, 0);
+    public static AdminTopicOptionResponse of(Topic topic, @Nullable TopicPopularity popularity) {
+        int approved = popularity == null ? 0 : popularity.approvedQuestions();
         return new AdminTopicOptionResponse(topic.topicId(), topic.names(), topic.status(), approved, topic.official(),
                 topic.closed());
     }

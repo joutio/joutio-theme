@@ -6,7 +6,7 @@ import java.util.List;
 public record TopicCardsPage(List<TopicCardResponse> content, int page, int size, long totalElements, int totalPages) {
 
     public static TopicCardsPage of(TopicPage page) {
-        return new TopicCardsPage(TopicCardResponse.of(page.topics()), page.page(), page.size(), page.totalElements(),
+        return new TopicCardsPage(TopicCardResponse.of(page), page.page(), page.size(), page.totalElements(),
                 page.totalPages());
     }
 }

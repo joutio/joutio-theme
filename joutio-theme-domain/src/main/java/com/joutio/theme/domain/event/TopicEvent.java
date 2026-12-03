@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 
-public interface TopicEvent {
+public sealed interface TopicEvent {
     String topicId();
 
     /** Brouillon créé. */

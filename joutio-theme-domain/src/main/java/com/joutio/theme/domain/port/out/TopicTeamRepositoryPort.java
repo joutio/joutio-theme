@@ -4,13 +4,9 @@ import com.joutio.theme.domain.model.TopicTeamRole;
 
 import java.util.Map;
 
+/** Port sortant - l'équipe d'un sujet, lue par les commandes pour vérifier les droits. */
 public interface TopicTeamRepositoryPort {
+
+    /** Les membres du sujet et leur rôle, créateur compris. */
     Map<String, TopicTeamRole> members(String topicId);
-
-    void setMember(String topicId, String userId, TopicTeamRole role);
-
-    void removeMember(String topicId, String userId);
-
-    /** Les sujets dont le joueur est membre, créateur compris, et son rôle dans chacun (par sujet). */
-    Map<String, TopicTeamRole> memberships(String userId);
 }

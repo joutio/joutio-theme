@@ -29,24 +29,28 @@ public interface QuestionReportQuery {
     }
 
     /**
-     * La file des signalements d'un sujet ({@link com.joutio.theme.domain.model.QuestionReportsResponse}) pour un
-     * lecteur, clé {@code lecteur:sujet}, puis chacun de ses changements en
-     * {@code EventEnvelope<QuestionReportsEventResponse>}. Réservée au créateur et aux administrateurs du sujet.
+     * Les questions signalées d'un sujet ({@code List<ReportedQuestion>}) : chaque question et le fil de ses
+     * signalements, lue une fois. Réservée au créateur et aux administrateurs du sujet.
      */
-    record GetQuestionReportsQuery(String key) {
+    record GetReportedQuestionsQuery(String viewerId, String topicId) {
+    }
 
-        public static String key(String viewerId, String topicId) {
-            return viewerId + ":" + topicId;
+    /**
+     * Le fil des signalements d'une question ({@link com.joutio.theme.domain.model.QuestionReportThread}) pour un
+     * lecteur, clé {@code lecteur:question}, puis ses événements. Réservée au créateur et aux administrateurs du sujet.
+     */
+    record GetQuestionReportThreadQuery(String key) {
+
+        public static String key(String viewerId, String questionId) {
+            return viewerId + ":" + questionId;
         }
 
         public String viewerId() {
-            int separator = key.indexOf(':');
-            return separator < 0 ? key : key.substring(0, separator);
+            return key.substring(0, Math.max(key.indexOf(':'), 0));
         }
 
-        public String topicId() {
-            int separator = key.indexOf(':');
-            return separator < 0 ? "" : key.substring(separator + 1);
+        public String questionId() {
+            return key.substring(key.indexOf(':') + 1);
         }
     }
 }

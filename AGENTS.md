@@ -40,9 +40,18 @@ Lire : `../../AGENTS.md`, [`docs/backend/`](../../docs/backend/hexagonal.md), ex
     après correction jusqu'à une approbation explicite.
   - La suppression émet `QuestionDeletedEvent` et `markDeleted()` ; les snapshots des parties
     gardent leur contenu.
-- **`QuestionReportThreadAggregate`** : un fil par paire question × signalant
-  (`UUID(questionId|reporterId)`), un seul `OPEN`. Il fige un snapshot de la version jouée
-  (`PLAYED`, sinon `CURRENT`).
+- **`QuestionReportThreadAggregate`** : un fil par question (`QuestionReportRules.threadId`), tous ses
+  signalements ; un seul `OPEN` par joueur. Il fige un snapshot de la version jouée (`PLAYED`, sinon `CURRENT`).
+  `QuestionReportReviewedEvent` porte `openReports`, les signalements encore ouverts sur la question.
+- **Agrégats compteurs** (commandes envoyées par des politiques `@DisallowReplay`, chaque commande nomme sa source :
+  la rejouer ne compte rien deux fois) :
+  - `TopicPopularityAggregate` (`popularity:topicId`, `TopicPopularityPolicy`) : abonnés, parties (bots compris),
+    questions approuvées et `freshAt` (publication ou changement du nombre de questions approuvées). Séparé de
+    `TopicAggregate` pour ne pas grossir son historique d'un événement par partie ; peut exister avant son sujet ;
+  - `TopicModerationAggregate` (`moderation:topicId`, `TopicModerationPolicy`) : questions à valider, signalées
+    (au moins un signalement ouvert), suspendues.
+  - Un événement porte l'état entier après le changement (`TopicPopularityChangedEvent`,
+    `TopicModerationChangedEvent`).
 - **Suspension automatique** (`QuestionReportSuspensionPolicy`, `@DisallowReplay`) :
   - **3** signaleurs distincts, ouverts ou clos sans modification, sur `P7D` ;
   - fenêtre comptée depuis `max(reportedAt - window, reinstatedAt, restoredAt)` ;
@@ -65,7 +74,7 @@ Lire : `../../AGENTS.md`, [`docs/backend/`](../../docs/backend/hexagonal.md), ex
   d'appariement).
 - **Catalogue** :
   - `GetTopicCardsPageQuery` (cartes, relayée en page REST), tris `POPULAR|MOST_PLAYED|ALPHA|RECENT|TRENDING`.
-    `RECENT` suit `questionsChangedAt` : publication ou changement du nombre de questions jouables. `TRENDING`
+    Tris portés par `topic_popularity` : `POPULAR` (abonnés), `MOST_PLAYED` (parties), `RECENT` (`freshAt`). `TRENDING`
     (« En ce moment » de l'accueil) compte les parties créées sur 24 h (`TopicRules.TRENDING_WINDOW`, colonne
     `played_at` de `topic_played_game_ref`), puis toutes les parties, puis le nom ;
   - `GetRecommendedTopicsQuery(categories, excludedTopicIds, perCategory)` : pour chaque univers, dans l'ordre, ses
@@ -80,33 +89,32 @@ Lire : `../../AGENTS.md`, [`docs/backend/`](../../docs/backend/hexagonal.md), ex
   signalements), `GetQuestionAdminDetailQuery` → `AdminQuestionDetailResponse` (signalements avec signalant et
   relecteur, `StaffQuestionReportResponse`), `GetAdminTopicOptionsQuery` → `AdminTopicOptionResponse`,
   `GetQuestionReportStatsQuery`.
-- **Ressources** ([ADR 0002](../../docs/backend/decisions/0002-vues-servies-bff-passerelle.md) et son avenant) : une
-  ressource unitaire émet sa valeur entière à chaque changement.
-  - `GetTopicQuery(topicId)` → `TopicResponse` (détails, statut, fermeture et motif, créateur, `version` = séquence de
-    `TopicAggregate`, colonne `version` de `topic_entry`), `null` sans sujet. Rien n'est émis à la suppression :
-    les listes qui le portent le font sortir ;
-  - `GetTopicStatsQuery(topicId)` → `TopicStatsResponse { followers, questions, games, version }` (compteur
-    `topic-stats`) ;
-  - `GetTopicTeamQuery(topicId)` → `TopicTeamResponse { members: [{ userId, role }], version }`, version = séquence
-    du sujet ;
-  - `GetTopicsByMemberQuery(userId)` → `TopicsByMemberResponse { topics: [{ topicId, role }], version }`, brouillons
-    compris, puis `Joined`, `Left` ;
-  - `GetTopicQueueQuery(topicId)` → `TopicQueueResponse { pending, reportedQuestions, suspended, version }` ;
-  - `GetQuestionReportsQuery("lecteur:sujet")` → `QuestionReportsResponse { questions: [ReportedQuestionResponse],
-    version }` (100 au plus, du plus récent signalement ouvert au plus ancien), puis `Upserted`, `Removed`. Réservée au
-    créateur et aux administrateurs (sans regarder le Premium, que theme ne connaît pas) ;
-  - listes versionnées par la table `list_version` : `topics-by-member`, `topic-queue`, `question-reports`,
-    `topic-stats` ;
-  - compteurs, file et signalements sont calculés depuis plusieurs read models : les projections signalent le
-    changement, et `TopicCountersService` calcule et émet à la préparation du commit de l'unité de travail.
+- **Ressources** ([ADR 0002](../../docs/backend/decisions/0002-vues-servies-bff-passerelle.md) et son avenant du
+  2026-12-03) : le `@QueryHandler` renvoie le record du domaine tel qu'il est stocké (`version` = séquence de son
+  agrégat), `null` s'il n'existe pas ; la projection émet ensuite chaque événement du domaine en `EventEnvelope`.
+  - `GetTopicQuery(topicId)` → `Topic` (détails, statut, fermeture et motif, équipe `members`), puis
+    `TopicEvent` (suppression comprise) ;
+  - `GetTopicPopularityQuery(topicId)` → `TopicPopularity { followers, games, approvedQuestions, freshAt }`, puis
+    `TopicPopularityEvent` ;
+  - `GetTopicModerationQuery(topicId)` → `TopicModeration { pendingQuestions, reportedQuestions,
+    suspendedQuestions }`, puis `TopicModerationEvent` ;
+  - `GetTopicFollowQuery("joueur:sujet")` → `TopicFollow { followed, changedAt }` (la ligne reste après « ne plus
+    suivre »), puis `TopicFollowEvent` ;
+  - `GetQuestionReportThreadQuery("lecteur:question")` → `QuestionReportThread` (tous les signalements, sans
+    l'identité des signalants), puis `QuestionReportEvent`. Réservée au créateur et aux administrateurs du sujet ;
+  - listes lues une fois, chaque élément suivi ensuite par sa requête unitaire : `GetTopicsByMemberQuery` →
+    `List<Topic>`, `GetFollowedTopicsQuery` → `List<TopicFollow>` (1 000 au plus, les plus récents),
+    `GetReportedQuestionsQuery(viewerId, topicId)` → `List<ReportedQuestion>` (la question telle qu'elle est, et
+    son fil).
+  - Fuites connues, laissées pour l'ouverture publique : les événements de signalement émis à l'équipe portent le
+    signalant.
 - **Projections** (groupe `theme-projection`) : une par read model. `QuestionProjection` (`@Order(0)`, passe en
-  premier), `TopicProjection` (sujet, équipe, compteurs d'abonnés, de questions et de parties),
-  `QuestionReportProjection`, `QuestionDifficultyProjection` (statistiques de réponses), `TopicSeedPolicyProjection`
-  (verrou du seed) ; `TopicQueueProjection` ne fait que signaler les changements de file.
+  premier), `TopicProjection` (sujet et équipe, parties datées pour `TRENDING`), `TopicPopularityProjection`,
+  `TopicModerationProjection`, `TopicFollowProjection`, `QuestionReportProjection`, `QuestionDifficultyProjection`
+  (statistiques de réponses), `TopicSeedPolicyProjection` (verrou du seed).
 - **Recherche** insensible aux accents et à la casse (`name_normalized`, `SearchText.normalize`).
-- **`games_counter`** : parties créées sur le sujet, bots compris (`TopicProjection` sur `GameCreatedEvent`, table
-  sans clé étrangère, rejouable, datée de la création de la partie). Sert aux tris « Les plus joués » et
-  `TRENDING`.
+- **`topic_played_game_ref`** : parties créées sur le sujet, datées de leur création (`TopicProjection` sur
+  `GameCreatedEvent`, sans clé étrangère, rejouable) : la fenêtre du tri `TRENDING`.
 
 Contrat consommé : `joutio-game-domain`. Aucune requête sortante.
 

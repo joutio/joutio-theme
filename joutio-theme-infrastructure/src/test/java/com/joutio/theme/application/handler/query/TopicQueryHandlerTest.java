@@ -5,7 +5,12 @@ import com.joutio.theme.domain.model.Topic;
 import com.joutio.theme.domain.model.TopicCategory;
 import com.joutio.theme.domain.model.TopicFacetCount;
 import com.joutio.theme.domain.model.TopicPage;
+import com.joutio.theme.domain.model.TopicFollow;
 import com.joutio.theme.domain.port.out.ImageReferenceRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicFollowRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicModerationRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicPopularityRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicTeamRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.query.TopicQuery;
 import org.junit.jupiter.api.Test;
@@ -21,7 +26,20 @@ class TopicQueryHandlerTest {
 
     private final TopicRepositoryPort repository = mock(TopicRepositoryPort.class);
     private final ImageReferenceRepositoryPort imageReferenceRepository = mock(ImageReferenceRepositoryPort.class);
-    private final TopicQueryHandler handler = new TopicQueryHandler(repository, imageReferenceRepository);
+    private final TopicPopularityRepositoryPort popularities = mock(TopicPopularityRepositoryPort.class);
+    private final TopicFollowRepositoryPort follows = mock(TopicFollowRepositoryPort.class);
+    private final TopicQueryHandler handler = new TopicQueryHandler(repository, popularities,
+            mock(TopicModerationRepositoryPort.class), mock(TopicTeamRepositoryPort.class), follows,
+            imageReferenceRepository);
+
+    @Test
+    void topicFollow_readsThePlayerAndTheTopicFromItsKey() {
+        TopicFollow follow = new TopicFollow("u1:t1", "t1", "u1", true, java.time.Instant.EPOCH, 2);
+        when(follows.findById("t1", "u1")).thenReturn(java.util.Optional.of(follow));
+
+        assertThat(handler.handle(new TopicQuery.GetTopicFollowQuery("u1:t1"))).isEqualTo(follow);
+        assertThat(handler.handle(new TopicQuery.GetTopicFollowQuery("garbage"))).isNull();
+    }
 
     @Test
     void facets_normalizes_text_and_passes_follower() {

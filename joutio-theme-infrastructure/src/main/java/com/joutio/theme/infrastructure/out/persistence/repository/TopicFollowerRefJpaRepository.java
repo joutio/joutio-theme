@@ -11,9 +11,7 @@ import java.util.List;
 
 public interface TopicFollowerRefJpaRepository extends JpaRepository<TopicFollowerRefEntity, TopicFollowerRefId> {
 
-    @Query("SELECT COUNT(e) FROM TopicFollowerRefEntity e WHERE e.id.topicId = :topicId")
-    int countByTopicId(@Param("topicId") String topicId);
-
-    @Query("SELECT e.id.topicId FROM TopicFollowerRefEntity e WHERE e.id.userId = :userId ORDER BY e.followedAt DESC")
-    List<String> topicIdsFollowedBy(@Param("userId") String userId, Limit limit);
+    @Query("SELECT e FROM TopicFollowerRefEntity e WHERE e.id.userId = :userId AND e.followed = true"
+            + " ORDER BY e.followedAt DESC")
+    List<TopicFollowerRefEntity> findFollowedBy(@Param("userId") String userId, Limit limit);
 }

@@ -21,13 +21,11 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 class QuestionReportThreadAggregateTest {
 
     private static final Instant NOW = Instant.parse("2026-10-17T10:00:00Z");
-    private static final String THREAD =
-            QuestionReportRules.threadId("question-1", "reporter-1");
+    private static final String THREAD = QuestionReportRules.threadId("question-1");
 
     private final AggregateTestFixture<QuestionReportThreadAggregate> fixture =
             new AggregateTestFixture<>(QuestionReportThreadAggregate.class);
@@ -68,8 +66,8 @@ class QuestionReportThreadAggregateTest {
                         THREAD, "report-1", QuestionReportResolution.RESOLVED,
                         Requester.staff("admin-1"), "Corrigé", NOW.plusSeconds(60)))
                 .expectEvents(new QuestionReportEvent.QuestionReportReviewedEvent(
-                        THREAD, "report-1", QuestionReportStatus.RESOLVED,
-                        "admin-1", "Corrigé", NOW.plusSeconds(60)));
+                        THREAD, "report-1", "question-1", "topic-1", QuestionReportStatus.RESOLVED,
+                        "admin-1", "Corrigé", NOW.plusSeconds(60), 0));
     }
 
     @Test
@@ -77,8 +75,8 @@ class QuestionReportThreadAggregateTest {
         fixture.given(
                         reported("report-1"),
                         new QuestionReportEvent.QuestionReportReviewedEvent(
-                                THREAD, "report-1", QuestionReportStatus.RESOLVED,
-                                "admin-1", "Corrigé", NOW.plusSeconds(60)))
+                                THREAD, "report-1", "question-1", "topic-1", QuestionReportStatus.RESOLVED,
+                                "admin-1", "Corrigé", NOW.plusSeconds(60), 0))
                 .when(reportCommand())
                 .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
                         QuestionReportEvent.QuestionReportedEvent.class,
@@ -89,25 +87,49 @@ class QuestionReportThreadAggregateTest {
     }
 
     @Test
-    void threadId_isStableAndPlayerScoped() {
-        assertEquals(
-                QuestionReportRules.threadId("q", "u1"),
-                QuestionReportRules.threadId("q", "u1"));
-        assertNotEquals(
-                QuestionReportRules.threadId("q", "u1"),
-                QuestionReportRules.threadId("q", "u2"));
+    void report_byAnotherPlayer_opensASecondReport() {
+        fixture.given(reported("report-1"))
+                .when(reportCommand("reporter-2"))
+                .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
+                        QuestionReportEvent.QuestionReportedEvent.class,
+                        event -> "reporter-2".equals(
+                                ((QuestionReportEvent.QuestionReportedEvent) event).reporterId())));
+    }
+
+    @Test
+    void resolve_countsTheReportsStillOpen() {
+        fixture.given(reported("report-1"), reported("report-2", "reporter-2"))
+                .when(new QuestionReportCommand.ResolveQuestionReportCommand(
+                        THREAD, "report-1", QuestionReportResolution.RESOLVED,
+                        Requester.staff("admin-1"), "Corrigé", NOW.plusSeconds(60)))
+                .expectEvents(new QuestionReportEvent.QuestionReportReviewedEvent(
+                        THREAD, "report-1", "question-1", "topic-1", QuestionReportStatus.RESOLVED,
+                        "admin-1", "Corrigé", NOW.plusSeconds(60), 1));
+    }
+
+    @Test
+    void threadId_isOnePerQuestion() {
+        assertEquals("reports:q", QuestionReportRules.threadId("q"));
     }
 
     private static QuestionReportEvent.QuestionReportedEvent reported(String reportId) {
+        return reported(reportId, "reporter-1");
+    }
+
+    private static QuestionReportEvent.QuestionReportedEvent reported(String reportId, String reporterId) {
         return new QuestionReportEvent.QuestionReportedEvent(
                 THREAD, reportId, "question-1", "topic-1", "creator-1",
-                "reporter-1", "game-1", Set.of(QuestionReportReason.ANSWERS),
+                reporterId, "game-1", Set.of(QuestionReportReason.ANSWERS),
                 null, Language.FR, snapshot(), NOW);
     }
 
     private static QuestionReportCommand.ReportQuestionCommand reportCommand() {
+        return reportCommand("reporter-1");
+    }
+
+    private static QuestionReportCommand.ReportQuestionCommand reportCommand(String reporterId) {
         return new QuestionReportCommand.ReportQuestionCommand(
-                THREAD, "question-1", "topic-1", "creator-1", "reporter-1", "game-1",
+                THREAD, "question-1", "topic-1", "creator-1", reporterId, "game-1",
                 Set.of(QuestionReportReason.ANSWERS), "La bonne réponse est fausse",
                 Language.FR, snapshot(), NOW);
     }

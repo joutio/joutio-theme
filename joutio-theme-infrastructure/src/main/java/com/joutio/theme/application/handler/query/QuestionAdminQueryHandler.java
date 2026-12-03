@@ -6,6 +6,8 @@ import com.joutio.theme.domain.model.AdminTopicOptionResponse;
 import com.joutio.theme.domain.model.Question;
 import com.joutio.theme.domain.model.QuestionAdminPage;
 import com.joutio.theme.domain.model.QuestionEditorPage;
+import com.joutio.theme.domain.model.Topic;
+import com.joutio.theme.domain.model.TopicPopularity;
 import com.joutio.theme.domain.model.QuestionEditorResponse;
 import com.joutio.theme.domain.model.QuestionReportCount;
 import com.joutio.theme.domain.model.QuestionReportStats;
@@ -14,6 +16,7 @@ import com.joutio.theme.domain.model.QuestionReportSummary;
 import com.joutio.theme.domain.model.QuestionReportSummaryPage;
 import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicPopularityRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.query.QuestionQuery;
 import com.joutio.theme.domain.query.QuestionReportQuery;
@@ -38,12 +41,14 @@ public class QuestionAdminQueryHandler {
     private final QuestionRepositoryPort questions;
     private final QuestionReportRepositoryPort reports;
     private final TopicRepositoryPort topics;
+    private final TopicPopularityRepositoryPort popularities;
 
     public QuestionAdminQueryHandler(QuestionRepositoryPort questions, QuestionReportRepositoryPort reports,
-                                     TopicRepositoryPort topics) {
+                                     TopicRepositoryPort topics, TopicPopularityRepositoryPort popularities) {
         this.questions = questions;
         this.reports = reports;
         this.topics = topics;
+        this.popularities = popularities;
     }
 
     @QueryHandler
@@ -93,7 +98,9 @@ public class QuestionAdminQueryHandler {
 
     @QueryHandler
     public List<AdminTopicOptionResponse> handle(TopicQuery.GetAdminTopicOptionsQuery query) {
-        return topics.findAllForAdmin().stream().map(AdminTopicOptionResponse::of).toList();
+        List<Topic> all = topics.findAllForAdmin();
+        Map<String, TopicPopularity> popularity = popularities.findAllById(all.stream().map(Topic::topicId).toList());
+        return all.stream().map(topic -> AdminTopicOptionResponse.of(topic, popularity.get(topic.topicId()))).toList();
     }
 
     private Map<String, QuestionReportCount> counts(List<String> questionIds) {

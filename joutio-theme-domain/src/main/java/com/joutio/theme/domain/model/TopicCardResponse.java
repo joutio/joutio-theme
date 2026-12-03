@@ -32,25 +32,25 @@ public record TopicCardResponse(
         Map<Language, Map<String, String>> titles
 ) {
 
-    public static TopicCardResponse of(Topic topic) {
+    public static TopicCardResponse of(Topic topic, @Nullable TopicPopularity popularity) {
         return new TopicCardResponse(
                 topic.topicId(),
-                topic.names() == null ? Map.of() : topic.names(),
-                topic.description(),
-                topic.descriptions() == null ? Map.of() : topic.descriptions(),
+                topic.names(),
+                topic.descriptionIn(Language.FR),
+                topic.descriptions(),
                 topic.category(),
                 topic.imageUrl(),
                 topic.bannerUrl(),
                 topic.pictogramUrl(),
-                topic.followersCounter() == null ? 0 : topic.followersCounter(),
-                topic.questionsCounter() == null ? 0 : topic.questionsCounter().getOrDefault(QuestionStatus.APPROVED, 0),
+                popularity == null ? 0 : popularity.followers(),
+                popularity == null ? 0 : popularity.approvedQuestions(),
                 topic.status(),
                 topic.official(),
                 topic.creatorId(),
-                topic.titles() == null ? Map.of() : topic.titles());
+                topic.titles());
     }
 
-    public static List<TopicCardResponse> of(List<Topic> topics) {
-        return topics.stream().map(TopicCardResponse::of).toList();
+    public static List<TopicCardResponse> of(TopicPage page) {
+        return page.topics().stream().map(topic -> of(topic, page.popularities().get(topic.topicId()))).toList();
     }
 }

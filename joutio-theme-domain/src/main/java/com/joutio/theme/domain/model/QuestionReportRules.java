@@ -2,13 +2,11 @@ package com.joutio.theme.domain.model;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Règles pures des signalements de questions : identifiants déterministes, validation des
@@ -19,11 +17,9 @@ public interface QuestionReportRules {
     int MAX_COMMENT_LENGTH = 500;
     int MAX_NOTE_LENGTH = 500;
 
-    /** Identifiant déterministe du thread (joueur × question) : sérialise les signalements. */
-    static String threadId(String questionId, String reporterId) {
-        String seed = Objects.requireNonNull(questionId, "questionId") + "|"
-                + Objects.requireNonNull(reporterId, "reporterId");
-        return UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString();
+    /** Identifiant du fil des signalements d'une question : sérialise ses signalements, de tous les joueurs. */
+    static String threadId(String questionId) {
+        return "reports:" + Objects.requireNonNull(questionId, "questionId");
     }
 
     /** Violation constatée du signalement ; l'appelant lève le problème de son contexte. */

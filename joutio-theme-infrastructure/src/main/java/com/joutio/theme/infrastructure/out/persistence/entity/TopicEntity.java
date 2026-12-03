@@ -2,7 +2,6 @@ package com.joutio.theme.infrastructure.out.persistence.entity;
 
 import com.joutio.microservice.core.domain.model.search.FieldType;
 import com.joutio.microservice.core.domain.model.search.Searchable;
-import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.TopicCategory;
 import com.joutio.theme.domain.model.TopicStatus;
 import jakarta.persistence.*;
@@ -10,8 +9,6 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * TopicEntity - Entité JPA pour la projection read-only du thème
@@ -75,14 +72,6 @@ public class TopicEntity {
     @Column(name = "creator_id", length = 255, nullable = false)
     private String creatorId;
 
-    @Searchable(type = FieldType.NUMBER)
-    @Column(name = "followers_counter")
-    private Integer followersCounter;
-
-    /** Parties jouées sur ce thème (compteur communautaire, cf. `TopicGamesProjection`). */
-    @Column(name = "games_counter")
-    private Integer gamesCounter;
-
     /** Illustration de couverture : URL externe (http/https), longueur max 1024. */
     @Column(name = "image_url", length = 1024)
     private String imageUrl;
@@ -99,13 +88,6 @@ public class TopicEntity {
     @Column(name = "title_names", columnDefinition = "TEXT")
     private String titleNames;
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "topic_questions_counter", joinColumns = @JoinColumn(name = "topic_id"))
-    @MapKeyEnumerated(EnumType.STRING)
-    @MapKeyColumn(name = "question_status")
-    @Column(name = "counter", nullable = false)
-    private Map<QuestionStatus, Integer> questionsCounter = new HashMap<>();
-
     @Searchable(type = FieldType.DATE)
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -117,10 +99,6 @@ public class TopicEntity {
     @Searchable(type = FieldType.DATE)
     @Column(name = "updated_at")
     private Instant updatedAt;
-
-    /** Dernier ajout ou retrait de question jouable (tri « Fraîchement mis à jour »), voir {@code Topic#questionsChangedAt}. */
-    @Column(name = "questions_changed_at")
-    private Instant questionsChangedAt;
 
     /** Badge « Officiel » : sujet éditorial de Joutio (2026-11-15). */
     @Searchable(type = FieldType.BOOLEAN)
@@ -137,5 +115,10 @@ public class TopicEntity {
 
     @Column(name = "version", nullable = false)
     private long version;
+
+    /** La popularité du sujet, lue seulement pour les tris du catalogue. */
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "topic_id", referencedColumnName = "topic_id", insertable = false, updatable = false)
+    private TopicPopularityEntity popularity;
 }
 

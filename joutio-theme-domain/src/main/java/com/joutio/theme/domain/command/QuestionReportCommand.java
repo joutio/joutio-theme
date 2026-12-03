@@ -15,9 +15,9 @@ public interface QuestionReportCommand {
     String threadId();
 
     /**
-     * Dépose un signalement. Le handler est idempotent : si un signalement est déjà ouvert sur
-     * le thread (joueur × question), aucun événement n'est émis et l'identifiant existant est
-     * retourné.
+     * Dépose un signalement sur le fil de la question ({@link
+     * com.joutio.theme.domain.model.QuestionReportRules#threadId}). Le handler est idempotent : si le joueur a déjà un
+     * signalement ouvert sur la question, aucun événement n'est émis et l'identifiant existant est retourné.
      */
     record ReportQuestionCommand(
             @TargetAggregateIdentifier String threadId,

@@ -3,7 +3,7 @@ package com.joutio.theme.domain.event;
 import java.time.Instant;
 
 /** Un joueur suit un sujet, ou ne le suit plus. */
-public interface TopicFollowEvent {
+public sealed interface TopicFollowEvent {
 
     String topicId();
 

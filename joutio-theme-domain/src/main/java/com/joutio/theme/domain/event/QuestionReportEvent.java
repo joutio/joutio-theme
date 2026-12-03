@@ -8,7 +8,7 @@ import com.joutio.theme.domain.model.QuestionReportStatus;
 import java.time.Instant;
 import java.util.Set;
 
-public interface QuestionReportEvent {
+public sealed interface QuestionReportEvent {
 
     String threadId();
 
@@ -28,13 +28,17 @@ public interface QuestionReportEvent {
     ) implements QuestionReportEvent {
     }
 
+    /** @param openReports signalements encore ouverts sur la question après celui-ci */
     record QuestionReportReviewedEvent(
             String threadId,
             String reportId,
+            String questionId,
+            String topicId,
             QuestionReportStatus status,
             String reviewerId,
             String note,
-            Instant reviewedAt
+            Instant reviewedAt,
+            int openReports
     ) implements QuestionReportEvent {
     }
 }

@@ -26,7 +26,7 @@ public interface TopicJpaRepository extends JpaRepository<TopicEntity, String>, 
             from TopicEntity t
             where t.status = :status
               and (:normalizedName is null or t.nameFrNormalized like concat('%', cast(:normalizedName as string), '%') or t.nameEnNormalized like concat('%', cast(:normalizedName as string), '%'))
-              and (:followedBy is null or exists (select f from TopicFollowerRefEntity f where f.id.topicId = t.topicId and f.id.userId = :followedBy))
+              and (:followedBy is null or exists (select f from TopicFollowerRefEntity f where f.id.topicId = t.topicId and f.id.userId = :followedBy and f.followed = true))
             group by t.category
             """)
     List<Object[]> countByCategory(@Param("status") TopicStatus status,
@@ -41,19 +41,20 @@ public interface TopicJpaRepository extends JpaRepository<TopicEntity, String>, 
             select t
             from TopicEntity t
             left join TopicPlayedGameRefEntity g on g.topicId = t.topicId and g.playedAt >= :since
+            left join t.popularity p
             where t.status = :status
               and (:normalizedName is null or t.nameFrNormalized like concat('%', cast(:normalizedName as string), '%') or t.nameEnNormalized like concat('%', cast(:normalizedName as string), '%'))
               and (:category is null or t.category = :category)
-              and (:followedBy is null or exists (select f from TopicFollowerRefEntity f where f.id.topicId = t.topicId and f.id.userId = :followedBy))
-            group by t
-            order by count(g) desc, t.gamesCounter desc, t.nameFr asc
+              and (:followedBy is null or exists (select f from TopicFollowerRefEntity f where f.id.topicId = t.topicId and f.id.userId = :followedBy and f.followed = true))
+            group by t, p.games
+            order by count(g) desc, coalesce(p.games, 0) desc, t.nameFr asc
             """, countQuery = """
             select count(t)
             from TopicEntity t
             where t.status = :status
               and (:normalizedName is null or t.nameFrNormalized like concat('%', cast(:normalizedName as string), '%') or t.nameEnNormalized like concat('%', cast(:normalizedName as string), '%'))
               and (:category is null or t.category = :category)
-              and (:followedBy is null or exists (select f from TopicFollowerRefEntity f where f.id.topicId = t.topicId and f.id.userId = :followedBy))
+              and (:followedBy is null or exists (select f from TopicFollowerRefEntity f where f.id.topicId = t.topicId and f.id.userId = :followedBy and f.followed = true))
             """)
     Page<TopicEntity> findTrending(@Param("status") TopicStatus status,
                                    @Param("normalizedName") String normalizedName,

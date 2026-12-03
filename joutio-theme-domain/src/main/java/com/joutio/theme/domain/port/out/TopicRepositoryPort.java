@@ -48,6 +48,9 @@ public interface TopicRepositoryPort {
      */
     TopicPage findByCreatorId(String creatorId, int page, int size);
 
+    /** Les sujets dont le joueur est membre, créateur compris, du plus récemment modifié au plus ancien. */
+    List<Topic> findByMember(String userId);
+
     /** Tous les thèmes, triés par nom FR — options de la console d'administration. */
     List<Topic> findAllForAdmin();
 }
