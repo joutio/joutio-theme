@@ -6,7 +6,6 @@ import lombok.Builder;
 
 import java.time.Instant;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Modèle domaine d'une question multilingue : un contenu par langue disponible ({@link
@@ -43,15 +42,6 @@ public record Question(
 
     public boolean suspended() {
         return status == QuestionStatus.SUSPENDED;
-    }
-
-    /** Langues pour lesquelles un contenu est disponible. */
-    public Set<Language> availableLanguages() {
-        return Set.copyOf(contents.keySet());
-    }
-
-    public boolean hasLanguage(Language language) {
-        return contents.containsKey(language);
     }
 
     /** Contenu dans la langue demandée, avec repli déterministe (FR, puis EN, puis premier). */

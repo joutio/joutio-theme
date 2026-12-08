@@ -1,6 +1,5 @@
 package com.joutio.theme.infrastructure.config;
 
-import com.joutio.microservice.core.domain.constant.JoutioConstants;
 import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.command.TopicCommand;

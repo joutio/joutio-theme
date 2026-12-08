@@ -1,14 +1,11 @@
 package com.joutio.theme.domain.port.out;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
-import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
-import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
 import com.joutio.theme.domain.model.Question;
 import com.joutio.theme.domain.model.QuestionAdminFilter;
 import com.joutio.theme.domain.model.QuestionAdminPage;
 import com.joutio.theme.domain.model.QuestionAdminSort;
 import com.joutio.theme.domain.model.QuestionDifficulty;
-import com.joutio.theme.domain.model.QuestionStatus;
 
 import java.util.List;
 import java.util.Optional;
@@ -43,8 +40,6 @@ public interface QuestionRepositoryPort {
      */
     int countPlayableByTopicIdExcluding(String topicId, String questionId);
 
-    int countByTopicIdAndStatus(String topicId, QuestionStatus status);
-
     /** Nombre de questions approuvées disponibles dans toutes les langues demandées. */
     int countApprovedByTopicAndLanguages(String topicId, Set<Language> languages);
 
@@ -59,8 +54,6 @@ public interface QuestionRepositoryPort {
             Set<Language> languages,
             Set<QuestionDifficulty> difficulties,
             Set<String> excludeQuestionIds);
-
-    SearchResponse<Question> findAll(SearchRequest request);
 
     void deleteById(String questionId);
 }

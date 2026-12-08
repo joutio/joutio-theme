@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.joutio.microservice.core.domain.model.i18n.Language;
-import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
 import com.joutio.theme.domain.exception.QuestionProblems;
 import com.joutio.theme.domain.model.Question;
 import com.joutio.theme.domain.model.QuestionLanguageCoverage;
@@ -87,12 +86,6 @@ public class QuestionQueryHandler {
                 query.excludeQuestionIds());
     }
 
-    @QueryHandler
-    public Integer handle(QuestionQuery.CountApprovedQuestionsByTopicAndLanguagesQuery query) {
-        return questionRepositoryPort.countApprovedByTopicAndLanguages(
-                query.topicId(), query.languages());
-    }
-
     /**
      * Couverture de toutes les combinaisons non vides des langues supportées : la façade prépare
      * ainsi une photo locale au ticket d'appariement (les événements de la saga restent
@@ -124,11 +117,6 @@ public class QuestionQueryHandler {
             combinations.add(Set.copyOf(combination));
         }
         return combinations;
-    }
-
-    @QueryHandler
-    public SearchResponse<Question> handle(QuestionQuery.QuestionSearchQuery query) {
-        return questionRepositoryPort.findAll(query.request());
     }
 
     @QueryHandler

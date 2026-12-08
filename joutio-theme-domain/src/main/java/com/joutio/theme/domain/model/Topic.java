@@ -8,7 +8,6 @@ import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Modèle domaine d'un thème multilingue : un nom par langue disponible ({@link #names()}),
@@ -116,11 +115,6 @@ public record Topic(
             return descriptions.get(language);
         }
         return descriptions.get(Language.FR);
-    }
-
-    /** Langues pour lesquelles un nom est disponible. */
-    public Set<Language> availableLanguages() {
-        return Set.copyOf(names.keySet());
     }
 
     /** Nom dans la langue demandée, avec repli déterministe (FR, puis EN, puis premier). */

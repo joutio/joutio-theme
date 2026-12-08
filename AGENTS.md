@@ -81,7 +81,6 @@ Lire : `../../AGENTS.md`, [`docs/backend/`](../../docs/backend/hexagonal.md), ex
     sujets publiés les plus suivis hors exclus, en cartes (« Pour toi » de l'accueil, premier sujet de
     l'onboarding) ;
   - `TopicFacetsQuery`, `GetTopicsByCreatorQuery` (limites de publication) ;
-  - `GetTopicMembersQuery` (équipe, pour vérifier une commande) ;
   - `CountImageReferencesQuery` (console médias) ;
 - **Questions et signalements** : `QuestionQuery.*`, `QuestionReportQuery.*`.
 - **Console** (`QuestionAdminQueryHandler`, une requête par lecture, jointe par theme) : `GetQuestionAdminPageQuery` et

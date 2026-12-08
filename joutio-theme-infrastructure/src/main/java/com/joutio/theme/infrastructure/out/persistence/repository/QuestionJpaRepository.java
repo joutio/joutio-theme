@@ -47,8 +47,6 @@ public interface QuestionJpaRepository
     @Query(
             "SELECT COUNT(q) FROM QuestionEntity q WHERE q.topicId = :topicId AND q.status ="
                     + " :status")
-    int countByTopicIdAndStatus(
-            @Param("topicId") String topicId, @Param("status") QuestionStatus status);
 
     List<QuestionEntity> findByTopicId(String topicId);
 

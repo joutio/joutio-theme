@@ -80,16 +80,4 @@ public final class QuestionEntityMapper {
         entity.setRejectionReason(question.rejectionReason());
         return entity;
     }
-
-    public static QuestionContentEntity toContentEntity(
-            String questionId, QuestionContent content) {
-        QuestionContentEntity entity = new QuestionContentEntity();
-        entity.setQuestionId(questionId);
-        entity.setLanguage(content.language().code());
-        entity.setText(content.text());
-        entity.setImageAlt(content.imageAlt());
-        entity.getAnswers().clear();
-        entity.getAnswers().putAll(content.answers());
-        return entity;
-    }
 }

@@ -11,7 +11,6 @@ import com.joutio.theme.domain.model.TopicModeration;
 import com.joutio.theme.domain.model.TopicPage;
 import com.joutio.theme.domain.model.TopicPopularity;
 import com.joutio.theme.domain.model.TopicSort;
-import com.joutio.theme.domain.model.TopicTeam;
 import com.joutio.theme.domain.port.out.ImageReferenceRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicFollowRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicModerationRepositoryPort;
@@ -73,11 +72,6 @@ public class TopicQueryHandler {
     @QueryHandler
     public @Nullable TopicModeration handle(TopicQuery.GetTopicModerationQuery query) {
         return moderations.findById(query.topicId()).orElse(null);
-    }
-
-    @QueryHandler
-    public TopicTeam handle(TopicQuery.GetTopicMembersQuery query) {
-        return new TopicTeam(teams.members(query.topicId()));
     }
 
     @QueryHandler

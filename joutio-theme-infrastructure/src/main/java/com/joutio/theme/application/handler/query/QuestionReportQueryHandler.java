@@ -46,11 +46,6 @@ public class QuestionReportQueryHandler {
                 .orElseThrow(() -> new QuestionReportProblems.QuestionReportNotFoundProblem(query.reportId()));
     }
 
-    @QueryHandler
-    public List<QuestionReport> handle(QuestionReportQuery.GetQuestionReportsByQuestionQuery query) {
-        return reportRepository.findByQuestionId(query.questionId());
-    }
-
     /** Les questions du sujet avec un signalement ouvert, la plus récemment signalée d'abord. */
     @QueryHandler
     public List<ReportedQuestion> handle(QuestionReportQuery.GetReportedQuestionsQuery query) {

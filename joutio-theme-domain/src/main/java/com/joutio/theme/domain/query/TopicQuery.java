@@ -80,9 +80,6 @@ public interface TopicQuery {
      */
     record GetTopicModerationQuery(String topicId) implements TopicQuery {}
 
-    /** Les membres du sujet et leur rôle ({@link com.joutio.theme.domain.model.TopicTeam}), pour vérifier une commande. */
-    record GetTopicMembersQuery(String topicId) {}
-
     /** Les sujets dont le joueur est membre ({@code List<Topic>}), lus une fois. */
     record GetTopicsByMemberQuery(String userId) implements TopicQuery {}
 }

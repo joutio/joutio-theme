@@ -1,6 +1,5 @@
 package com.joutio.theme.domain.model;
 
-import com.joutio.microservice.core.domain.model.i18n.Language;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -57,9 +56,5 @@ public interface QuestionReportRules {
 
     static boolean shouldSuspend(int distinctReporters, int threshold) {
         return threshold > 0 && distinctReporters >= threshold;
-    }
-
-    static Language languageOrNull(String language) {
-        return language == null || language.isBlank() ? null : Language.fromCode(language);
     }
 }

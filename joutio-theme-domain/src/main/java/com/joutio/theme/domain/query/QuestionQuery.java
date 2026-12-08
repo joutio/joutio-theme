@@ -1,7 +1,6 @@
 package com.joutio.theme.domain.query;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
-import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
 import com.joutio.theme.domain.model.QuestionAdminFilter;
 import com.joutio.theme.domain.model.QuestionAdminSort;
 import com.joutio.theme.domain.model.QuestionDifficulty;
@@ -10,9 +9,6 @@ import java.util.List;
 import java.util.Set;
 
 public interface QuestionQuery {
-
-    record QuestionSearchQuery(SearchRequest request) implements QuestionQuery {
-    }
 
     /**
      * Query pour récupérer une question par son ID
@@ -62,16 +58,6 @@ public interface QuestionQuery {
             Set<Language> languages,
             Set<QuestionDifficulty> difficulties,
             Set<String> excludeQuestionIds
-    ) {
-    }
-
-    /**
-     * Query de comptage des questions approuvées disponibles dans toutes les langues demandées
-     * (garde matchmaking/défi).
-     */
-    record CountApprovedQuestionsByTopicAndLanguagesQuery(
-            String topicId,
-            Set<Language> languages
     ) {
     }
 

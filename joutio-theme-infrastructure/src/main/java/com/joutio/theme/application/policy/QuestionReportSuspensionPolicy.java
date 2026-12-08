@@ -1,7 +1,6 @@
 package com.joutio.theme.application.policy;
 
 import com.joutio.theme.domain.model.Requester;
-import com.joutio.microservice.core.domain.constant.JoutioConstants;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.event.QuestionReportEvent;
 import com.joutio.theme.domain.model.Question;

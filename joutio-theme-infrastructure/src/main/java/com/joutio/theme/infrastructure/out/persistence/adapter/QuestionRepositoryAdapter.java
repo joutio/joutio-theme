@@ -1,10 +1,6 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
-import com.joutio.microservice.core.infrastructure.adapter.AnnotationSearchableEntity;
-import com.joutio.microservice.core.infrastructure.adapter.JpaSearchAdapter;
-import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
-import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
 import com.joutio.theme.domain.model.Question;
 import com.joutio.theme.domain.model.QuestionAdminFilter;
 import com.joutio.theme.domain.model.QuestionAdminPage;
@@ -52,17 +48,12 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort {
 
     private final QuestionContentJpaRepository questionContentJpaRepository;
 
-    private final JpaSearchAdapter<QuestionEntity> questionJpaSearchAdapter;
 
     public QuestionRepositoryAdapter(
             QuestionJpaRepository questionJpaRepository,
             QuestionContentJpaRepository questionContentJpaRepository) {
         this.questionJpaRepository = questionJpaRepository;
         this.questionContentJpaRepository = questionContentJpaRepository;
-        this.questionJpaSearchAdapter =
-                new JpaSearchAdapter<>(
-                        questionJpaRepository,
-                        new AnnotationSearchableEntity(QuestionEntity.class));
     }
 
     @Override
@@ -228,12 +219,6 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort {
 
     @Override
     @Transactional(readOnly = true)
-    public int countByTopicIdAndStatus(String topicId, QuestionStatus status) {
-        return questionJpaRepository.countByTopicIdAndStatus(topicId, status);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public int countApprovedByTopicAndLanguages(String topicId, Set<Language> languages) {
         if (languages == null || languages.isEmpty()) {
             return 0;
@@ -289,20 +274,6 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort {
     /** Préférences sérialisées en CSV (vide = neutre) pour le tri best-effort du tirage. */
     private static String csv(Set<String> values) {
         return values == null || values.isEmpty() ? "" : String.join(",", values);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public SearchResponse<Question> findAll(SearchRequest request) {
-        SearchResponse<QuestionEntity> result = questionJpaSearchAdapter.findAll(request);
-        Map<String, List<QuestionContentEntity>> byQuestion =
-                loadContents(result.content().stream().map(QuestionEntity::getQuestionId).toList());
-
-        return result.map(
-                entity ->
-                        QuestionEntityMapper.toDomain(
-                                entity,
-                                byQuestion.getOrDefault(entity.getQuestionId(), List.of())));
     }
 
     private List<Question> withContents(List<QuestionEntity> entities) {

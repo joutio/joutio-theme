@@ -9,9 +9,6 @@ public interface QuestionReportQuery {
     record GetQuestionReportByIdQuery(String reportId) {
     }
 
-    record GetQuestionReportsByQuestionQuery(String questionId) {
-    }
-
 
     /**
      * File admin des questions signalées : {@link com.joutio.theme.domain.model.QuestionEditorPage}, une ligne par

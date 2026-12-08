@@ -16,16 +16,4 @@ public record QuestionContent(
         Map<QuestionChoice, String> answers,
         String imageAlt
 ) {
-
-    public QuestionContent withText(String text) {
-        return new QuestionContent(language, text, answers, imageAlt);
-    }
-
-    public QuestionContent withAnswers(Map<QuestionChoice, String> answers) {
-        return new QuestionContent(language, text, answers, imageAlt);
-    }
-
-    public QuestionContent withImageAlt(String imageAlt) {
-        return new QuestionContent(language, text, answers, imageAlt);
-    }
 }
