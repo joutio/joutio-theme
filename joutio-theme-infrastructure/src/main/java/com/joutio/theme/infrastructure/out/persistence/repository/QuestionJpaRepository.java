@@ -44,10 +44,6 @@ public interface QuestionJpaRepository
     int countPlayableByTopicIdExcluding(
             @Param("topicId") String topicId, @Param("questionId") String questionId);
 
-    @Query(
-            "SELECT COUNT(q) FROM QuestionEntity q WHERE q.topicId = :topicId AND q.status ="
-                    + " :status")
-
     List<QuestionEntity> findByTopicId(String topicId);
 
     @Query(
