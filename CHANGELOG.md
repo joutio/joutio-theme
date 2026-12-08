@@ -1,3 +1,9 @@
+## [0.1.2](https://github.com/joutio/joutio-theme/compare/v0.1.1...v0.1.2) (2026-12-08)
+
+### Bug Fixes
+
+* **theme:** drop the query left on findByTopicId ([1404c92](https://github.com/joutio/joutio-theme/commit/1404c92e2fba77dd48f0965c49da05276c0e0aaf))
+
 ## [0.1.1](https://github.com/joutio/joutio-theme/compare/v0.1.0...v0.1.1) (2026-12-08)
 
 ### Bug Fixes
