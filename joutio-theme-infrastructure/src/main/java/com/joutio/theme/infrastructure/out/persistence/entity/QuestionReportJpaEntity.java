@@ -1,7 +1,5 @@
 package com.joutio.theme.infrastructure.out.persistence.entity;
 
-import com.joutio.theme.domain.model.QuestionReportReason;
-import com.joutio.theme.domain.model.QuestionReportSnapshot;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -44,7 +42,7 @@ public class QuestionReportJpaEntity {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "reasons", nullable = false, columnDefinition = "jsonb")
-    private Set<QuestionReportReason> reasons = new LinkedHashSet<>();
+    private Set<String> reasons = new LinkedHashSet<>();
 
     @Column(name = "comment", length = 500)
     private String comment;
@@ -55,7 +53,7 @@ public class QuestionReportJpaEntity {
     /** Le contenu de la question tel que joué au moment du signalement. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "snapshot", nullable = false, columnDefinition = "jsonb")
-    private QuestionReportSnapshot snapshot;
+    private QuestionReportSnapshotJson snapshot;
 
     @Column(name = "status", nullable = false, length = 16)
     private String status;

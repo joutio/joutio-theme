@@ -1,6 +1,5 @@
 package com.joutio.theme.domain.aggregate;
 
-import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.event.QuestionEvent;
 import com.joutio.theme.domain.exception.QuestionProblems;
@@ -9,10 +8,10 @@ import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionChoice;
+import com.joutio.theme.domain.model.MediaUrl;
 import com.joutio.theme.domain.model.QuestionContent;
+import com.joutio.theme.domain.model.QuestionContents;
 import com.joutio.theme.domain.model.QuestionDifficulty;
-import com.joutio.theme.domain.model.QuestionReportRules;
-import com.joutio.theme.domain.model.QuestionRules;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicPermissions;
@@ -26,14 +25,12 @@ import org.jmolecules.ddd.types.AggregateRoot;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.Objects;
 
 /**
  * Une question multilingue : un contenu par langue, une bonne réponse et une illustration partagées, un statut. Les
  * commandes d'un joueur arrivent par {@code QuestionCommandHandler}, avec le rôle du demandeur dans l'équipe du sujet
- * ({@link TopicPermissions}) ; la suspension et la difficulté viennent du système.
+ * ({@link TopicPermissions}) ; la suspension et la difficulté viennent du système. Les valeurs arrivent valides.
  */
 @Aggregate
 public class QuestionAggregate implements AggregateRoot<QuestionAggregate, QuestionIdentifier> {
@@ -42,9 +39,9 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
     private QuestionIdentifier questionId;
     private TopicIdentifier topicId;
     private PlayerIdentifier creatorId;
-    private final Map<Language, QuestionContent> contents = new EnumMap<>(Language.class);
+    private QuestionContents contents;
     private QuestionChoice correctAnswer;
-    private @Nullable String imageUrl;
+    private @Nullable MediaUrl imageUrl;
     private QuestionStatus status;
     private @Nullable QuestionDifficulty difficulty;
     /** Dernière réactivation ou restauration : un signalement antérieur ne suspend plus. */
@@ -65,18 +62,16 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
 
     /** Ajoute la question au sujet (membre de l'équipe) ; {@code role} : le rôle du demandeur dans l'équipe. */
     public QuestionAggregate(QuestionCommand.CreateQuestionCommand command, @Nullable TopicTeamRole role) {
-        QuestionIdentifier questionId = command.questionId();
         Requester requester = command.requester();
-        requireContributor(command.topicId(), requester, role);
-        requireContents(questionId, command.contents(), command.correctAnswer());
-        String imageUrl = requireImageUrl(questionId, command.imageUrl());
-
+        if (!requester.permissions(role).canContribute()) {
+            throw notOwner(command.topicId(), requester);
+        }
         AggregateLifecycle.apply(new QuestionEvent.QuestionCreatedEvent(
-                questionId,
+                command.questionId(),
                 command.topicId(),
-                Map.copyOf(command.contents()),
+                command.contents(),
                 command.correctAnswer(),
-                imageUrl,
+                command.imageUrl(),
                 requester.playerId(),
                 command.createdAt()));
     }
@@ -84,8 +79,7 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
     public void updateContent(QuestionCommand.UpdateQuestionContentCommand command, @Nullable TopicTeamRole role) {
         requireEditor(command.requester(), role);
         QuestionContent content = command.content();
-        requireContent(questionId, content.language(), content, correctAnswer);
-        if (content.equals(contents.get(content.language()))) {
+        if (content.equals(contents.in(content.language()))) {
             return;
         }
         AggregateLifecycle.apply(new QuestionEvent.QuestionContentUpdatedEvent(
@@ -99,7 +93,6 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
     public void updateCorrectAnswer(QuestionCommand.UpdateQuestionCorrectAnswerCommand command,
                                     @Nullable TopicTeamRole role) {
         requireEditor(command.requester(), role);
-        requireContents(questionId, contents, command.correctAnswer());
         if (command.correctAnswer() == correctAnswer) {
             return;
         }
@@ -113,14 +106,13 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
 
     public void updateImage(QuestionCommand.UpdateQuestionImageCommand command, @Nullable TopicTeamRole role) {
         requireEditor(command.requester(), role);
-        String next = requireImageUrl(questionId, command.imageUrl());
-        if (Objects.equals(next, imageUrl)) {
+        if (Objects.equals(command.imageUrl(), imageUrl)) {
             return;
         }
         AggregateLifecycle.apply(new QuestionEvent.QuestionImageUpdatedEvent(
                 questionId,
                 topicId,
-                next,
+                command.imageUrl(),
                 command.requester().playerId(),
                 command.updatedAt()));
     }
@@ -168,14 +160,15 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
     /** Sans effet hors d'une question approuvée, ou pour un signalement antérieur à la dernière réactivation. */
     @CommandHandler
     public void handle(QuestionCommand.SuspendQuestionCommand command) {
-        requireStaff(command.requester());
+        if (!command.requester().staff()) {
+            throw notOwner(topicId, command.requester());
+        }
         if (status != QuestionStatus.APPROVED) {
             return;
         }
         if (reportedBeforeReset(command.triggerReportedAt())) {
             return;
         }
-        requireNote(command.note());
         AggregateLifecycle.apply(new QuestionEvent.QuestionSuspendedEvent(
                 questionId,
                 topicId,
@@ -190,7 +183,6 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
         if (status != QuestionStatus.SUSPENDED) {
             return;
         }
-        requireNote(command.note());
         AggregateLifecycle.apply(new QuestionEvent.QuestionReinstatedEvent(
                 questionId,
                 topicId,
@@ -204,7 +196,6 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
         if (status == QuestionStatus.ARCHIVED) {
             return;
         }
-        requireNote(command.note());
         AggregateLifecycle.apply(new QuestionEvent.QuestionArchivedEvent(
                 questionId,
                 topicId,
@@ -218,7 +209,6 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
         if (status != QuestionStatus.ARCHIVED) {
             return;
         }
-        requireNote(command.note());
         AggregateLifecycle.apply(new QuestionEvent.QuestionRestoredEvent(
                 questionId,
                 topicId,
@@ -254,7 +244,7 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
         questionId = event.questionId();
         topicId = event.topicId();
         creatorId = event.creatorId();
-        contents.putAll(event.contents());
+        contents = event.contents();
         correctAnswer = event.correctAnswer();
         imageUrl = event.imageUrl();
         status = QuestionStatus.PENDING;
@@ -262,7 +252,7 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
 
     @EventSourcingHandler
     void on(QuestionEvent.QuestionContentUpdatedEvent event) {
-        contents.put(event.content().language(), event.content());
+        contents = contents.with(event.content());
     }
 
     @EventSourcingHandler
@@ -331,7 +321,7 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
 
     private void requireManager(Requester requester, @Nullable TopicTeamRole role) {
         if (!requester.permissions(role).canManage()) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
+            throw notOwner(topicId, requester);
         }
     }
 
@@ -344,83 +334,11 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
         boolean author = creatorId.equals(requester.playerId());
         boolean editable = status == QuestionStatus.PENDING || status == QuestionStatus.REJECTED;
         if (!permissions.canContribute() || !author || !editable) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
+            throw notOwner(topicId, requester);
         }
     }
 
-    private void requireStaff(Requester requester) {
-        if (!requester.staff()) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
-        }
-    }
-
-    private void requireNote(@Nullable String note) {
-        if (note != null && note.length() > QuestionReportRules.MAX_NOTE_LENGTH) {
-            throw new QuestionProblems.QuestionNoteTooLongProblem(
-                    questionId.value(),
-                    QuestionReportRules.MAX_NOTE_LENGTH);
-        }
-    }
-
-    private static void requireContributor(TopicIdentifier topicId, Requester requester,
-                                           @Nullable TopicTeamRole role) {
-        if (!requester.permissions(role).canContribute()) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
-        }
-    }
-
-    /** Une URL vide s'efface ({@code null}). */
-    private static @Nullable String requireImageUrl(QuestionIdentifier questionId, @Nullable String imageUrl) {
-        if (imageUrl == null || imageUrl.isBlank()) {
-            return null;
-        }
-        if (imageUrl.length() > QuestionRules.MAX_IMAGE_URL_LENGTH) {
-            throw new QuestionProblems.QuestionImageUrlTooLongProblem(
-                    questionId.value(),
-                    QuestionRules.MAX_IMAGE_URL_LENGTH);
-        }
-        return imageUrl;
-    }
-
-    private static void requireContents(QuestionIdentifier questionId, Map<Language, QuestionContent> contents,
-                                        QuestionChoice correctAnswer) {
-        if (contents == null || contents.isEmpty()) {
-            throw new QuestionProblems.QuestionContentsEmptyProblem(questionId.value());
-        }
-        for (Map.Entry<Language, QuestionContent> entry : contents.entrySet()) {
-            requireContent(questionId, entry.getKey(), entry.getValue(), correctAnswer);
-        }
-    }
-
-    /** Texte présent et court, 4 réponses dont la bonne, description de l'image courte. */
-    private static void requireContent(QuestionIdentifier questionId, Language language, QuestionContent content,
-                                       QuestionChoice correctAnswer) {
-        if (language == null || content == null || content.language() != language) {
-            Language contentLanguage = null;
-            if (content != null) {
-                contentLanguage = content.language();
-            }
-            throw new QuestionProblems.QuestionContentLanguageMismatchProblem(
-                    questionId.value(),
-                    language,
-                    contentLanguage);
-        }
-        if (content.text() == null || content.text().isBlank()) {
-            throw new QuestionProblems.QuestionTextEmptyProblem(questionId.value());
-        }
-        if (content.text().length() > QuestionRules.MAX_TEXT_LENGTH) {
-            throw new QuestionProblems.QuestionTextTooLongProblem(questionId.value(), QuestionRules.MAX_TEXT_LENGTH);
-        }
-        if (content.imageAlt() != null && content.imageAlt().length() > QuestionRules.MAX_IMAGE_ALT_LENGTH) {
-            throw new QuestionProblems.QuestionImageAltTooLongProblem(
-                    questionId.value(),
-                    QuestionRules.MAX_IMAGE_ALT_LENGTH);
-        }
-        if (content.answers().size() != QuestionChoice.values().length) {
-            throw new QuestionProblems.QuestionAnswersInvalidProblem(questionId.value());
-        }
-        if (correctAnswer == null || !content.answers().containsKey(correctAnswer)) {
-            throw new QuestionProblems.QuestionCorrectAnswerMissingProblem(questionId.value());
-        }
+    private static TopicProblems.TopicNotOwnerProblem notOwner(TopicIdentifier topicId, Requester requester) {
+        return new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
     }
 }

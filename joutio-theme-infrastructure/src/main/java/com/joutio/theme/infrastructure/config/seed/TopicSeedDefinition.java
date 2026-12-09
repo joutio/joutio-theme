@@ -1,28 +1,30 @@
 package com.joutio.theme.infrastructure.config.seed;
 
-import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.model.MediaUrl;
 import com.joutio.theme.domain.model.TopicCategory;
+import com.joutio.theme.domain.model.TopicDescription;
+import com.joutio.theme.domain.model.TopicNames;
+import com.joutio.theme.domain.model.TopicTitles;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
-import java.util.Map;
 
 /**
- * Définition validée d'un thème issu d'un fichier de seed YAML.
+ * Définition validée d'un thème issu d'un fichier de seed YAML ; la description est française, les titres
+ * personnalisés peuvent manquer ({@link TopicTitles#NONE}, repli client).
  */
 public record TopicSeedDefinition(
         String topicId,
-        Map<Language, String> names,
-        String description,
+        TopicNames names,
+        @Nullable TopicDescription description,
         TopicCategory category,
-        String imageUrl,
-        /** Pictogramme carré de la tuile du catalogue (optionnel). */
-        String pictogramUrl,
-        /** Titres personnalisés (palier → libellé, par langue), ou {@code null} (repli client). */
-        Map<Language, Map<String, String>> titles,
+        @Nullable MediaUrl imageUrl,
+        @Nullable MediaUrl pictogramUrl,
+        TopicTitles titles,
         List<QuestionSeedDefinition> questions) {
 
-    /** Nom d'affichage/robuste pour les logs (FR prioritaire). */
+    /** Le nom français, pour les journaux. */
     public String displayName() {
-        return names.getOrDefault(Language.FR, names.values().stream().findFirst().orElse(topicId));
+        return names.french().value();
     }
 }

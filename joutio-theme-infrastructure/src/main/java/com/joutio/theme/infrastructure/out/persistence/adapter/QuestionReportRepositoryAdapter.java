@@ -7,20 +7,26 @@ import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.QuestionReportReason;
+import com.joutio.theme.domain.model.QuestionReportReasons;
 import com.joutio.theme.domain.model.QuestionReportStatus;
+import com.joutio.theme.domain.model.ReportComment;
 import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.query.QuestionReport;
 import com.joutio.theme.infrastructure.out.persistence.entity.QuestionReportJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.repository.QuestionReportJpaRepository;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Component
 @SecondaryAdapter
@@ -47,10 +53,10 @@ public class QuestionReportRepositoryAdapter implements QuestionReportRepository
         } else {
             entity.setGameId(report.gameId().value());
         }
-        entity.setReasons(new LinkedHashSet<>(report.reasons()));
-        entity.setComment(report.comment());
+        entity.setReasons(reasonColumns(report.reasons()));
+        entity.setComment(commentColumn(report.comment()));
         entity.setLanguage(report.language().code());
-        entity.setSnapshot(report.snapshot());
+        entity.setSnapshot(QuestionContentMapping.toJson(report.snapshot()));
         entity.setStatus(report.status().name());
         entity.setCreatedAt(report.createdAt());
         if (report.reviewedBy() == null) {
@@ -59,7 +65,7 @@ public class QuestionReportRepositoryAdapter implements QuestionReportRepository
             entity.setReviewedBy(report.reviewedBy().value());
         }
         entity.setReviewedAt(report.reviewedAt());
-        entity.setResolutionNote(report.resolutionNote());
+        entity.setResolutionNote(ModerationNoteMapping.toColumn(report.resolutionNote()));
         entity.setVersion(report.version());
         reports.save(entity);
     }
@@ -130,16 +136,46 @@ public class QuestionReportRepositoryAdapter implements QuestionReportRepository
                 .topicId(new TopicIdentifier(entity.getTopicId()))
                 .reporterId(new PlayerIdentifier(entity.getReporterId()))
                 .gameId(gameId)
-                .reasons(entity.getReasons())
-                .comment(entity.getComment())
+                .reasons(reasons(entity.getReasons()))
+                .comment(comment(entity.getComment()))
                 .language(Language.fromCode(entity.getLanguage()))
-                .snapshot(entity.getSnapshot())
+                .snapshot(QuestionContentMapping.toSnapshot(entity.getSnapshot()))
                 .status(QuestionReportStatus.valueOf(entity.getStatus()))
                 .createdAt(entity.getCreatedAt())
                 .reviewedBy(reviewedBy)
                 .reviewedAt(entity.getReviewedAt())
-                .resolutionNote(entity.getResolutionNote())
+                .resolutionNote(ModerationNoteMapping.toNote(entity.getResolutionNote()))
                 .version(entity.getVersion())
                 .build();
+    }
+
+    private static Set<String> reasonColumns(QuestionReportReasons reasons) {
+        Set<String> stored = new LinkedHashSet<>();
+        for (QuestionReportReason reason : reasons.values()) {
+            stored.add(reason.name());
+        }
+        return stored;
+    }
+
+    private static QuestionReportReasons reasons(Set<String> stored) {
+        Set<QuestionReportReason> reasons = EnumSet.noneOf(QuestionReportReason.class);
+        for (String reason : stored) {
+            reasons.add(QuestionReportReason.valueOf(reason));
+        }
+        return new QuestionReportReasons(reasons);
+    }
+
+    private static @Nullable String commentColumn(@Nullable ReportComment comment) {
+        if (comment == null) {
+            return null;
+        }
+        return comment.value();
+    }
+
+    private static @Nullable ReportComment comment(@Nullable String column) {
+        if (column == null) {
+            return null;
+        }
+        return new ReportComment(column);
     }
 }

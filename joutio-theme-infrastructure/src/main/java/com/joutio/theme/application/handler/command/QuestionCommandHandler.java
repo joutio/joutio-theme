@@ -4,7 +4,6 @@ import com.joutio.theme.domain.aggregate.QuestionAggregate;
 import com.joutio.theme.domain.aggregate.QuestionReportThreadAggregate;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.command.QuestionReportCommand;
-import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicTeamRole;
@@ -133,7 +132,6 @@ public class QuestionCommandHandler {
         if (topic.isEmpty()) {
             return null;
         }
-        PlayerIdentifier playerId = requester.playerId();
-        return topic.get().roleOf(playerId);
+        return topic.get().team().roleOf(requester.playerId());
     }
 }

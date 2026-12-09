@@ -32,11 +32,11 @@ class SeedEnTranslationCoverageTest {
                 continue;
             }
             for (QuestionSeedDefinition question : topic.questions()) {
-                assertThat(question.contents())
+                assertThat(question.contents().languages())
                         .as("traduction EN manquante — %s : « %s »",
                                 topic.topicId(),
-                                question.contents().get(Language.FR).text())
-                        .containsKey(Language.EN);
+                                question.contents().in(Language.FR).text().value())
+                        .contains(Language.EN);
             }
         }
     }

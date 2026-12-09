@@ -8,10 +8,14 @@ import com.joutio.theme.domain.exception.TopicProblems;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.ModerationNote;
+import com.joutio.theme.domain.model.QuestionAnswers;
 import com.joutio.theme.domain.model.QuestionChoice;
 import com.joutio.theme.domain.model.QuestionContent;
+import com.joutio.theme.domain.model.QuestionContents;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
+import com.joutio.theme.domain.model.QuestionText;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicTeamRole;
 import org.axonframework.commandhandling.CommandHandler;
@@ -20,6 +24,7 @@ import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 class QuestionAggregateTest {
@@ -32,6 +37,9 @@ class QuestionAggregateTest {
     private static final Requester AUTHOR_PLAYER = Requester.player(AUTHOR, false);
     private static final Requester MANAGER_PLAYER = Requester.player(MANAGER, false);
     private static final QuestionContent FRENCH = content(Language.FR, "Capitale de la France ?");
+    private static final QuestionContents CONTENTS = QuestionContents.of(List.of(FRENCH));
+    private static final ModerationNote NOTE = new ModerationNote("3 signalements");
+    private static final ModerationNote OK = new ModerationNote("ok");
 
     private final AggregateTestFixture<QuestionAggregate> fixture =
             new AggregateTestFixture<>(QuestionAggregate.class);
@@ -113,18 +121,6 @@ class QuestionAggregateTest {
     }
 
     @Test
-    void create_withThreeAnswers_isRejected() {
-        QuestionContent incomplete = new QuestionContent(Language.FR, "?", Map.of(
-                QuestionChoice.A, "a",
-                QuestionChoice.B, "b",
-                QuestionChoice.C, "c"), null);
-        fixture.givenNoPriorActivity()
-                .when(new QuestionCommand.CreateQuestionCommand(QUESTION, AUTHOR_PLAYER, TOPIC,
-                        Map.of(Language.FR, incomplete), QuestionChoice.A, null, NOW))
-                .expectException(QuestionProblems.QuestionAnswersInvalidProblem.class);
-    }
-
-    @Test
     void updateContent_newLanguage_isAdded() {
         QuestionContent english = content(Language.EN, "Capital of France?");
         fixture.given(created())
@@ -182,7 +178,7 @@ class QuestionAggregateTest {
         fixture.given(created(), approved())
                 .when(suspend(NOW))
                 .expectEvents(new QuestionEvent.QuestionSuspendedEvent(QUESTION, TOPIC,
-                        QuestionSuspensionReason.AUTO_REPORT_THRESHOLD, "3 signalements", Requester.system().playerId(),
+                        QuestionSuspensionReason.AUTO_REPORT_THRESHOLD, NOTE, Requester.system().playerId(),
                         NOW));
     }
 
@@ -205,15 +201,15 @@ class QuestionAggregateTest {
     @Test
     void reinstate_suspendedQuestion_approvesItAgain() {
         fixture.given(created(), approved(), suspended())
-                .when(new QuestionCommand.ReinstateQuestionCommand(QUESTION, MANAGER_PLAYER, "ok", NOW))
-                .expectEvents(new QuestionEvent.QuestionReinstatedEvent(QUESTION, TOPIC, "ok", MANAGER, NOW));
+                .when(new QuestionCommand.ReinstateQuestionCommand(QUESTION, MANAGER_PLAYER, OK, NOW))
+                .expectEvents(new QuestionEvent.QuestionReinstatedEvent(QUESTION, TOPIC, OK, MANAGER, NOW));
     }
 
     @Test
-    void archive_tooLongNote_isRejected() {
+    void archive_byAManager_archives() {
         fixture.given(created())
-                .when(new QuestionCommand.ArchiveQuestionCommand(QUESTION, MANAGER_PLAYER, "x".repeat(501), NOW))
-                .expectException(QuestionProblems.QuestionNoteTooLongProblem.class);
+                .when(new QuestionCommand.ArchiveQuestionCommand(QUESTION, MANAGER_PLAYER, OK, NOW))
+                .expectEvents(new QuestionEvent.QuestionArchivedEvent(QUESTION, TOPIC, OK, MANAGER, NOW));
     }
 
     @Test
@@ -232,17 +228,17 @@ class QuestionAggregateTest {
     }
 
     private static QuestionCommand.CreateQuestionCommand create(Requester requester) {
-        return new QuestionCommand.CreateQuestionCommand(QUESTION, requester, TOPIC, Map.of(Language.FR, FRENCH),
+        return new QuestionCommand.CreateQuestionCommand(QUESTION, requester, TOPIC, CONTENTS,
                 QuestionChoice.A, null, NOW);
     }
 
     private static QuestionCommand.SuspendQuestionCommand suspend(Instant reportedAt) {
         return new QuestionCommand.SuspendQuestionCommand(QUESTION, Requester.system(),
-                QuestionSuspensionReason.AUTO_REPORT_THRESHOLD, "3 signalements", reportedAt, NOW);
+                QuestionSuspensionReason.AUTO_REPORT_THRESHOLD, NOTE, reportedAt, NOW);
     }
 
     private static QuestionEvent.QuestionCreatedEvent created() {
-        return new QuestionEvent.QuestionCreatedEvent(QUESTION, TOPIC, Map.of(Language.FR, FRENCH), QuestionChoice.A,
+        return new QuestionEvent.QuestionCreatedEvent(QUESTION, TOPIC, CONTENTS, QuestionChoice.A,
                 null, AUTHOR, NOW);
     }
 
@@ -256,10 +252,11 @@ class QuestionAggregateTest {
     }
 
     private static QuestionContent content(Language language, String text) {
-        return new QuestionContent(language, text, Map.of(
+        QuestionAnswers answers = new QuestionAnswers(Map.of(
                 QuestionChoice.A, "Paris",
                 QuestionChoice.B, "Lyon",
                 QuestionChoice.C, "Lille",
-                QuestionChoice.D, "Nice"), null);
+                QuestionChoice.D, "Nice"));
+        return new QuestionContent(language, new QuestionText(text), answers, null);
     }
 }

@@ -16,7 +16,8 @@ import com.joutio.theme.domain.query.TopicPopularityEvent.TopicPopularityUpdated
 import com.joutio.theme.domain.query.TopicQuery.GetTopicModerationQuery;
 import com.joutio.theme.domain.query.TopicQuery.GetTopicPopularityQuery;
 import org.axonframework.queryhandling.QueryUpdateEmitter;
-import org.springframework.stereotype.Service;
+import org.jmolecules.ddd.annotation.Service;
+import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 
@@ -26,6 +27,7 @@ import java.time.Instant;
  * {@link EventEnvelope}.
  */
 @Service
+@Component
 public class TopicCounts {
 
     private final TopicPopularityRepositoryPort popularities;

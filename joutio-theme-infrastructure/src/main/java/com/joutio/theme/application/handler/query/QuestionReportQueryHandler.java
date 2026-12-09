@@ -89,7 +89,7 @@ public class QuestionReportQueryHandler {
     /** Réservée au créateur et aux administrateurs du sujet. */
     private void requireManager(PlayerIdentifier viewerId, TopicIdentifier topicId) {
         TopicTeamRole role = topics.findById(topicId)
-                .map(topic -> topic.roleOf(viewerId))
+                .map(topic -> topic.team().roleOf(viewerId))
                 .orElse(null);
         if (role != TopicTeamRole.CREATOR && role != TopicTeamRole.ADMIN) {
             throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), viewerId.value());

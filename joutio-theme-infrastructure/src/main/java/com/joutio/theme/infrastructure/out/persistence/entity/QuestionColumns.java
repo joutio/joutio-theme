@@ -2,7 +2,6 @@ package com.joutio.theme.infrastructure.out.persistence.entity;
 
 import com.joutio.microservice.core.domain.model.search.FieldType;
 import com.joutio.microservice.core.domain.model.search.Searchable;
-import com.joutio.theme.domain.model.QuestionContent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
@@ -33,7 +32,7 @@ public abstract class QuestionColumns {
     /** Un contenu par langue. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "contents", nullable = false, columnDefinition = "jsonb")
-    private List<QuestionContent> contents = new ArrayList<>();
+    private List<QuestionContentJson> contents = new ArrayList<>();
 
     /** Les énoncés normalisés ({@code SearchText}) : recherche insensible aux accents et à la casse. */
     @Searchable(type = FieldType.STRING, alias = "text")

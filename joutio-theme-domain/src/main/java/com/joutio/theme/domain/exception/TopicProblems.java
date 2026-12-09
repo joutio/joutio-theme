@@ -1,17 +1,14 @@
 package com.joutio.theme.domain.exception;
 
+import com.joutio.microservice.core.domain.exception.BaseProblem;
 import com.joutio.microservice.core.domain.exception.ProblemCategory;
 
 import java.util.Map;
 
-/**
- * Exceptions spécifiques au domaine des thèmes, encapsulant les problèmes liés à la gestion des
- * thèmes.
- */
+/** Les problèmes d'un sujet : ceux de son état portent son identifiant, ceux d'une valeur invalide non. */
 public final class TopicProblems {
 
     private TopicProblems() {
-        // Classe utilitaire
     }
 
     public static class TopicNotFoundProblem extends TopicProblem {
@@ -26,18 +23,6 @@ public final class TopicProblems {
         }
     }
 
-    public static class TopicCategoryEmptyProblem extends TopicProblem {
-        public TopicCategoryEmptyProblem(String topicId) {
-            super(topicId, "urn:joutio:topic:categoryEmpty", "Topic category cannot be empty");
-        }
-    }
-
-    public static class TopicNameEmptyProblem extends TopicProblem {
-        public TopicNameEmptyProblem(String topicId) {
-            super(topicId, "urn:joutio:topic:nameEmpty", "Topic name cannot be empty");
-        }
-    }
-
     public static class TopicNotInDraftProblem extends TopicProblem {
         public TopicNotInDraftProblem(String topicId) {
             super(
@@ -45,7 +30,7 @@ public final class TopicProblems {
                     "urn:joutio:topic:notInDraft",
                     ProblemCategory.BUSINESS_INVALID_COMMAND,
                     "Topic not in draft status",
-                    "The topic " + topicId + " must be in DRAFT status to be published",
+                    "The topic " + topicId + " must be in DRAFT status",
                     null);
         }
     }
@@ -59,81 +44,6 @@ public final class TopicProblems {
                     "Topic action not allowed",
                     "The requester's role in the topic team does not allow this action",
                     Map.of("requestedBy", requestedBy));
-        }
-    }
-
-    public static class TopicNameTooLongProblem extends TopicProblem {
-        public TopicNameTooLongProblem(String topicId, int maxLength) {
-            super(
-                    topicId,
-                    "urn:joutio:topic:nameTooLong",
-                    ProblemCategory.VALIDATION,
-                    "Topic name too long",
-                    "The topic name must not exceed " + maxLength + " characters",
-                    null);
-        }
-    }
-
-    public static class TopicDescriptionTooLongProblem extends TopicProblem {
-        public TopicDescriptionTooLongProblem(String topicId, int maxLength) {
-            super(
-                    topicId,
-                    "urn:joutio:topic:descriptionTooLong",
-                    ProblemCategory.VALIDATION,
-                    "Topic description too long",
-                    "The topic description must not exceed " + maxLength + " characters",
-                    null);
-        }
-    }
-
-    public static class TopicImageUrlTooLongProblem extends TopicProblem {
-        public TopicImageUrlTooLongProblem(String topicId, int maxLength) {
-            super(
-                    topicId,
-                    "urn:joutio:topic:imageUrlTooLong",
-                    ProblemCategory.VALIDATION,
-                    "Topic image URL too long",
-                    "The topic image URL must not exceed " + maxLength + " characters",
-                    null);
-        }
-    }
-
-    /** Bannière de la fiche sujet (visuel panoramique distinct de la couverture). */
-    public static class TopicBannerUrlTooLongProblem extends TopicProblem {
-        public TopicBannerUrlTooLongProblem(String topicId, int maxLength) {
-            super(
-                    topicId,
-                    "urn:joutio:topic:bannerUrlTooLong",
-                    ProblemCategory.VALIDATION,
-                    "Topic banner URL too long",
-                    "The topic banner URL must not exceed " + maxLength + " characters",
-                    null);
-        }
-    }
-
-    /** Pictogramme carré de la tuile du catalogue. */
-    public static class TopicPictogramUrlTooLongProblem extends TopicProblem {
-        public TopicPictogramUrlTooLongProblem(String topicId, int maxLength) {
-            super(
-                    topicId,
-                    "urn:joutio:topic:pictogramUrlTooLong",
-                    ProblemCategory.VALIDATION,
-                    "Topic pictogram URL too long",
-                    "The topic pictogram URL must not exceed " + maxLength + " characters",
-                    null);
-        }
-    }
-
-    /** Titres personnalisés invalides (palier inconnu, libellé vide ou trop long). */
-    public static class InvalidTopicTitlesProblem extends TopicProblem {
-        public InvalidTopicTitlesProblem(String topicId, String detail) {
-            super(
-                    topicId,
-                    "urn:joutio:topic:invalidTitles",
-                    ProblemCategory.VALIDATION,
-                    "Invalid topic titles",
-                    detail,
-                    null);
         }
     }
 
@@ -162,7 +72,6 @@ public final class TopicProblems {
         }
     }
 
-    /** Action de l'équipe réservée au Premium (ajouter un membre, nommer un administrateur). */
     public static class TopicMemberNotFoundProblem extends TopicProblem {
         public TopicMemberNotFoundProblem(String topicId, String memberId) {
             super(
@@ -175,6 +84,7 @@ public final class TopicProblems {
         }
     }
 
+    /** Action de l'équipe réservée au Premium (ajouter un membre, nommer un administrateur). */
     public static class TopicPremiumRequiredProblem extends TopicProblem {
         public TopicPremiumRequiredProblem(String topicId) {
             super(
@@ -184,6 +94,62 @@ public final class TopicProblems {
                     "Premium required",
                     "Cette fonctionnalité est réservée aux comptes Premium",
                     null);
+        }
+    }
+
+    public static class TopicNameEmptyProblem extends BaseProblem {
+        public TopicNameEmptyProblem() {
+            super(
+                    "urn:joutio:topic:nameEmpty",
+                    ProblemCategory.VALIDATION,
+                    "Topic name cannot be empty",
+                    "A topic needs a name, in French at least",
+                    Map.of());
+        }
+    }
+
+    public static class TopicNameTooLongProblem extends BaseProblem {
+        public TopicNameTooLongProblem(int maxLength) {
+            super(
+                    "urn:joutio:topic:nameTooLong",
+                    ProblemCategory.VALIDATION,
+                    "Topic name too long",
+                    "The topic name must not exceed " + maxLength + " characters",
+                    Map.of());
+        }
+    }
+
+    public static class TopicDescriptionEmptyProblem extends BaseProblem {
+        public TopicDescriptionEmptyProblem() {
+            super(
+                    "urn:joutio:topic:descriptionEmpty",
+                    ProblemCategory.VALIDATION,
+                    "Topic description cannot be empty",
+                    "An empty description is removed, not kept",
+                    Map.of());
+        }
+    }
+
+    public static class TopicDescriptionTooLongProblem extends BaseProblem {
+        public TopicDescriptionTooLongProblem(int maxLength) {
+            super(
+                    "urn:joutio:topic:descriptionTooLong",
+                    ProblemCategory.VALIDATION,
+                    "Topic description too long",
+                    "The topic description must not exceed " + maxLength + " characters",
+                    Map.of());
+        }
+    }
+
+    /** Titre personnalisé invalide : libellé vide ou trop long. */
+    public static class InvalidTopicTitlesProblem extends BaseProblem {
+        public InvalidTopicTitlesProblem(String detail) {
+            super(
+                    "urn:joutio:topic:invalidTitles",
+                    ProblemCategory.VALIDATION,
+                    "Invalid topic titles",
+                    detail,
+                    Map.of());
         }
     }
 }

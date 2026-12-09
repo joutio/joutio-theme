@@ -4,6 +4,7 @@ import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.event.QuestionReportEvent;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.model.QuestionAutoSuspension;
+import com.joutio.theme.domain.model.ModerationNote;
 import com.joutio.theme.domain.model.QuestionReportRules;
 import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.QuestionStatus;
@@ -75,7 +76,8 @@ public class QuestionReportSuspensionPolicy {
         if (!QuestionReportRules.shouldSuspend(reporters.size(), settings.threshold())) {
             return;
         }
-        String note = reporters.size() + " signalements distincts en " + settings.windowDays() + " jour(s)";
+        ModerationNote note = new ModerationNote(
+                reporters.size() + " signalements distincts en " + settings.windowDays() + " jour(s)");
         commands.send(new QuestionCommand.SuspendQuestionCommand(
                 event.questionId(),
                 Requester.system(),

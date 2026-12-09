@@ -1,6 +1,7 @@
 package com.joutio.theme.infrastructure.config.seed;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.model.MediaUrl;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.TopicCategory;
 import org.junit.jupiter.api.Test;
@@ -37,20 +38,15 @@ class SeedDataLoaderTest {
         assertThat(definitions).hasSameSizeAs(resources);
         assertThat(definitions).extracting(TopicSeedDefinition::topicId).doesNotHaveDuplicates();
         assertThat(definitions).allSatisfy(definition -> {
-            assertThat(definition.names().get(Language.FR)).isNotBlank().hasSizeLessThanOrEqualTo(255);
             assertThat(definition.category()).isNotNull();
             assertThat(definition.questions()).hasSizeGreaterThanOrEqualTo(7);
             assertThat(definition.questions())
-                    .extracting(question -> question.contents().get(Language.FR).text() + "|" + question.imageUrl())
+                    .extracting(question -> QuestionIdentity.of(question))
                     .doesNotHaveDuplicates();
-            assertThat(definition.questions()).allSatisfy(question -> {
-                assertThat(question.contents().get(Language.FR).answers()).hasSize(4);
-                assertThat(question.contents().get(Language.FR).answers()).containsKey(question.correctAnswer());
-            });
             assertThat(definition.questions())
                     .extracting(QuestionSeedDefinition::imageUrl)
                     .filteredOn(Objects::nonNull)
-                    .allSatisfy(url -> assertThat(url).startsWith("http"));
+                    .allSatisfy(url -> assertThat(url.value()).startsWith("http"));
         });
     }
 
@@ -62,12 +58,7 @@ class SeedDataLoaderTest {
                 .orElseThrow();
 
         assertThat(cinema.questions()).allSatisfy(question -> {
-            assertThat(question.contents()).containsKey(Language.FR);
-            assertThat(question.contents()).containsKey(Language.EN);
-            assertThat(question.contents().get(Language.EN).text()).isNotBlank();
-            assertThat(question.contents().get(Language.EN).answers())
-                    .hasSize(4)
-                    .containsKey(question.correctAnswer());
+            assertThat(question.contents().languages()).containsExactlyInAnyOrder(Language.FR, Language.EN);
         });
     }
 
@@ -158,7 +149,7 @@ class SeedDataLoaderTest {
 
         assertThat(definition.questions()).hasSize(7);
         assertThat(definition.questions())
-                .extracting(question -> question.contents().get(Language.FR).text())
+                .extracting(question -> question.contents().in(Language.FR).text().value())
                 .containsOnly("Quel est ce pays ?");
     }
 
@@ -242,10 +233,10 @@ class SeedDataLoaderTest {
     void resolvesRelativeImageUrlsWithConfiguredBase(@TempDir Path tempDir) throws IOException {
         TopicSeedDefinition definition = loader.load(writeYaml(tempDir, yamlWithRelativeImages()));
 
-        assertThat(definition.imageUrl()).isEqualTo(IMAGE_BASE_URL + "wikipedia/general/cover.jpg");
+        assertThat(definition.imageUrl()).isEqualTo(new MediaUrl(IMAGE_BASE_URL + "wikipedia/general/cover.jpg"));
         assertThat(definition.questions()).extracting(QuestionSeedDefinition::imageUrl)
                 .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 7)
-                        .mapToObj(i -> IMAGE_BASE_URL + "wikipedia/general/image-" + i + ".png")
+                        .mapToObj(i -> new MediaUrl(IMAGE_BASE_URL + "wikipedia/general/image-" + i + ".png"))
                         .toList());
     }
 

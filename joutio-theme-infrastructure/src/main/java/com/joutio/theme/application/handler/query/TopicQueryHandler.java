@@ -1,6 +1,5 @@
 package com.joutio.theme.application.handler.query;
 
-import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.TopicCategory;
@@ -102,7 +101,7 @@ public class TopicQueryHandler {
                 Comparator.reverseOrder());
         Comparator<TopicCard> trending = byRecentGames
                 .thenComparing(TopicCard::games, Comparator.reverseOrder())
-                .thenComparing(card -> card.names().getOrDefault(Language.FR, ""));
+                .thenComparing(card -> card.names().french().value());
         List<TopicCard> published = new ArrayList<>(cards.findPublished());
         published.sort(trending);
         return published.subList(0, Math.min(query.limit(), published.size()));

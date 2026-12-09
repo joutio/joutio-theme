@@ -5,7 +5,10 @@ import com.joutio.theme.domain.exception.TopicProblems;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionChoice;
+import com.joutio.theme.domain.model.QuestionAnswers;
 import com.joutio.theme.domain.model.QuestionContent;
+import com.joutio.theme.domain.model.QuestionContents;
+import com.joutio.theme.domain.model.QuestionText;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.TopicStatus;
@@ -20,7 +23,7 @@ import com.joutio.theme.domain.query.Topic;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.EnumMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -106,18 +109,19 @@ class QuestionQueryHandlerTest {
     }
 
     private static Question question(String id, QuestionDifficulty difficulty, Language... languages) {
-        Map<Language, QuestionContent> contents = new EnumMap<>(Language.class);
+        QuestionAnswers answers = new QuestionAnswers(Map.of(
+                QuestionChoice.A, "a",
+                QuestionChoice.B, "b",
+                QuestionChoice.C, "c",
+                QuestionChoice.D, "d"));
+        List<QuestionContent> contents = new ArrayList<>();
         for (Language language : languages) {
-            contents.put(language, new QuestionContent(language, "?", Map.of(
-                    QuestionChoice.A, "a",
-                    QuestionChoice.B, "b",
-                    QuestionChoice.C, "c",
-                    QuestionChoice.D, "d"), null));
+            contents.add(new QuestionContent(language, new QuestionText("?"), answers, null));
         }
         return Question.builder()
                 .questionId(new QuestionIdentifier(id))
                 .topicId(TOPIC)
-                .contents(contents)
+                .contents(QuestionContents.of(contents))
                 .status(QuestionStatus.APPROVED)
                 .difficulty(difficulty)
                 .build();

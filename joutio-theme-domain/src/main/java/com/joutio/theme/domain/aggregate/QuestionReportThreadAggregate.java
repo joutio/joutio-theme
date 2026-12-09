@@ -10,7 +10,6 @@ import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionReportResult;
-import com.joutio.theme.domain.model.QuestionReportRules;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicTeamRole;
 import org.axonframework.commandhandling.CommandHandler;
@@ -23,8 +22,8 @@ import org.axonframework.spring.stereotype.Aggregate;
 import org.jmolecules.ddd.types.AggregateRoot;
 import org.jspecify.annotations.Nullable;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -40,7 +39,7 @@ public class QuestionReportThreadAggregate
     private QuestionReportThreadIdentifier threadId;
     private QuestionIdentifier questionId;
     private TopicIdentifier topicId;
-    private final Map<QuestionReportIdentifier, QuestionReportEntity> reports = new LinkedHashMap<>();
+    private final List<QuestionReportEntity> reports = new ArrayList<>();
 
     protected QuestionReportThreadAggregate() {
     }
@@ -57,8 +56,6 @@ public class QuestionReportThreadAggregate
         if (open.isPresent()) {
             return new QuestionReportResult(open.get().getId(), false);
         }
-        requireReport(command);
-
         QuestionReportIdentifier reportId = new QuestionReportIdentifier(UUID.randomUUID().toString());
         AggregateLifecycle.apply(new QuestionReportEvent.QuestionReportedEvent(
                 command.threadId(),
@@ -83,7 +80,6 @@ public class QuestionReportThreadAggregate
         if (!report.isOpen()) {
             return;
         }
-        requireNote(command.reportId(), command.note());
         AggregateLifecycle.apply(new QuestionReportEvent.QuestionReportResolvedEvent(
                 threadId,
                 command.reportId(),
@@ -101,7 +97,6 @@ public class QuestionReportThreadAggregate
         if (!report.isOpen()) {
             return;
         }
-        requireNote(command.reportId(), command.note());
         AggregateLifecycle.apply(new QuestionReportEvent.QuestionReportDismissedEvent(
                 threadId,
                 command.reportId(),
@@ -122,21 +117,21 @@ public class QuestionReportThreadAggregate
         threadId = event.threadId();
         questionId = event.questionId();
         topicId = event.topicId();
-        reports.put(event.reportId(), new QuestionReportEntity(event.reportId(), event.reporterId()));
+        reports.add(new QuestionReportEntity(event.reportId(), event.reporterId()));
     }
 
     @EventSourcingHandler
     void on(QuestionReportEvent.QuestionReportResolvedEvent event) {
-        reports.get(event.reportId()).resolve();
+        requireReport(event.reportId()).resolve();
     }
 
     @EventSourcingHandler
     void on(QuestionReportEvent.QuestionReportDismissedEvent event) {
-        reports.get(event.reportId()).dismiss();
+        requireReport(event.reportId()).dismiss();
     }
 
     private Optional<QuestionReportEntity> openReportOf(QuestionReportCommand.ReportQuestionCommand command) {
-        for (QuestionReportEntity report : reports.values()) {
+        for (QuestionReportEntity report : reports) {
             if (report.isOpenBy(command.reporterId())) {
                 return Optional.of(report);
             }
@@ -144,33 +139,18 @@ public class QuestionReportThreadAggregate
         return Optional.empty();
     }
 
-    private static void requireReport(QuestionReportCommand.ReportQuestionCommand command) {
-        Optional<String> violation = QuestionReportRules.reportViolation(command.reasons(), command.comment());
-        if (violation.isPresent()) {
-            throw new QuestionReportProblems.InvalidQuestionReportProblem(
-                    command.threadId().value(),
-                    violation.get());
-        }
-    }
-
     private QuestionReportEntity requireReport(QuestionReportIdentifier reportId) {
-        QuestionReportEntity report = reports.get(reportId);
-        if (report == null) {
-            throw new QuestionReportProblems.QuestionReportNotFoundProblem(reportId.value());
+        for (QuestionReportEntity report : reports) {
+            if (report.getId().equals(reportId)) {
+                return report;
+            }
         }
-        return report;
+        throw new QuestionReportProblems.QuestionReportNotFoundProblem(reportId.value());
     }
 
     private void requireManager(Requester requester, @Nullable TopicTeamRole role) {
         if (!requester.permissions(role).canManage()) {
             throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
-        }
-    }
-
-    private static void requireNote(QuestionReportIdentifier reportId, @Nullable String note) {
-        Optional<String> violation = QuestionReportRules.noteViolation(note);
-        if (violation.isPresent()) {
-            throw new QuestionReportProblems.InvalidQuestionReportProblem(reportId.value(), violation.get());
         }
     }
 }

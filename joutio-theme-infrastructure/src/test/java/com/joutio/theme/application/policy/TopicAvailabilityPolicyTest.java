@@ -1,6 +1,6 @@
 package com.joutio.theme.application.policy;
 
-import com.joutio.theme.application.service.PlayableQuestions;
+import com.joutio.theme.application.service.PlayableQuestionsCounter;
 import com.joutio.theme.domain.command.QuestionReportCommand;
 import com.joutio.theme.domain.command.TopicCommand;
 import com.joutio.theme.domain.event.QuestionEvent;
@@ -9,6 +9,7 @@ import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.PlayableQuestions;
 import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
 import com.joutio.theme.domain.model.TopicStatus;
@@ -41,14 +42,14 @@ class TopicAvailabilityPolicyTest {
 
     private final TopicRepositoryPort topics = mock(TopicRepositoryPort.class);
     private final QuestionReportRepositoryPort reports = mock(QuestionReportRepositoryPort.class);
-    private final PlayableQuestions playable = mock(PlayableQuestions.class);
+    private final PlayableQuestionsCounter playable = mock(PlayableQuestionsCounter.class);
     private final CommandGateway commands = mock(CommandGateway.class);
     private final TopicAvailabilityPolicy policy = new TopicAvailabilityPolicy(topics, reports, playable, commands);
 
     @Test
     void publishedTopic_belowTheThreshold_isUnpublished() {
         when(topics.findById(TOPIC)).thenReturn(Optional.of(topic(TopicStatus.PUBLISHED)));
-        when(playable.count(TOPIC)).thenReturn(6);
+        when(playable.count(TOPIC)).thenReturn(new PlayableQuestions(6));
 
         policy.on(suspended());
 
@@ -61,7 +62,7 @@ class TopicAvailabilityPolicyTest {
     @Test
     void publishedTopic_atTheThreshold_staysPublished() {
         when(topics.findById(TOPIC)).thenReturn(Optional.of(topic(TopicStatus.PUBLISHED)));
-        when(playable.count(TOPIC)).thenReturn(7);
+        when(playable.count(TOPIC)).thenReturn(new PlayableQuestions(7));
 
         policy.on(suspended());
 

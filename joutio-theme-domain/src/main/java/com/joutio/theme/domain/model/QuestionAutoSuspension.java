@@ -1,6 +1,7 @@
 package com.joutio.theme.domain.model;
 
 import java.time.Duration;
+import org.jmolecules.ddd.types.ValueObject;
 
 /**
  * Réglage de la suspension automatique d'une question signalée : au {@code threshold}-ième signaleur
@@ -10,7 +11,7 @@ import java.time.Duration;
  * un signalement ne doit pas permettre à l'équipe du sujet de neutraliser la règle. Un signalement
  * corrigé ({@code RESOLVED}) ne compte plus.
  */
-public record QuestionAutoSuspension(boolean enabled, int threshold, Duration window) {
+public record QuestionAutoSuspension(boolean enabled, int threshold, Duration window) implements ValueObject {
 
     public static final QuestionAutoSuspension DISABLED =
             new QuestionAutoSuspension(false, Integer.MAX_VALUE, Duration.ZERO);

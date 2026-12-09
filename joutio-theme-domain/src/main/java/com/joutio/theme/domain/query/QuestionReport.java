@@ -8,15 +8,16 @@ import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.model.QuestionReportReason;
+import com.joutio.theme.domain.model.ModerationNote;
+import com.joutio.theme.domain.model.QuestionReportReasons;
 import com.joutio.theme.domain.model.QuestionReportSnapshot;
 import com.joutio.theme.domain.model.QuestionReportStatus;
+import com.joutio.theme.domain.model.ReportComment;
 import lombok.Builder;
 import org.jmolecules.architecture.cqrs.QueryModel;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
-import java.util.Set;
 
 /**
  * Un signalement de question, tel que l'administration de Joutio le voit (signalant compris), tenu par
@@ -33,21 +34,17 @@ public record QuestionReport(
         TopicIdentifier topicId,
         PlayerIdentifier reporterId,
         @Nullable GameIdentifier gameId,
-        Set<QuestionReportReason> reasons,
-        @Nullable String comment,
+        QuestionReportReasons reasons,
+        @Nullable ReportComment comment,
         Language language,
         QuestionReportSnapshot snapshot,
         QuestionReportStatus status,
         Instant createdAt,
         @Nullable PlayerIdentifier reviewedBy,
         @Nullable Instant reviewedAt,
-        @Nullable String resolutionNote,
+        @Nullable ModerationNote resolutionNote,
         long version
 ) {
-
-    public QuestionReport {
-        reasons = reasons == null ? Set.of() : Set.copyOf(reasons);
-    }
 
     public static QuestionReport reported(QuestionReportEvent.QuestionReportedEvent event, long version) {
         return QuestionReport.builder()

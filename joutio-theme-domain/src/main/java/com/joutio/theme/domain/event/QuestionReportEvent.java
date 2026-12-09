@@ -7,13 +7,14 @@ import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.model.QuestionReportReason;
+import com.joutio.theme.domain.model.ModerationNote;
+import com.joutio.theme.domain.model.QuestionReportReasons;
 import com.joutio.theme.domain.model.QuestionReportSnapshot;
+import com.joutio.theme.domain.model.ReportComment;
 import org.jmolecules.event.types.DomainEvent;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
-import java.util.Set;
 
 /** Les faits du fil des signalements d'une question ({@code QuestionReportThreadAggregate}). */
 public sealed interface QuestionReportEvent extends DomainEvent {
@@ -34,8 +35,8 @@ public sealed interface QuestionReportEvent extends DomainEvent {
             PlayerIdentifier topicCreatorId,
             PlayerIdentifier reporterId,
             @Nullable GameIdentifier gameId,
-            Set<QuestionReportReason> reasons,
-            @Nullable String comment,
+            QuestionReportReasons reasons,
+            @Nullable ReportComment comment,
             Language language,
             QuestionReportSnapshot snapshot,
             Instant reportedAt) implements QuestionReportEvent {
@@ -47,7 +48,7 @@ public sealed interface QuestionReportEvent extends DomainEvent {
             QuestionReportIdentifier reportId,
             QuestionIdentifier questionId,
             TopicIdentifier topicId,
-            @Nullable String note,
+            @Nullable ModerationNote note,
             PlayerIdentifier resolvedBy,
             Instant resolvedAt) implements QuestionReportEvent {
     }
@@ -58,7 +59,7 @@ public sealed interface QuestionReportEvent extends DomainEvent {
             QuestionReportIdentifier reportId,
             QuestionIdentifier questionId,
             TopicIdentifier topicId,
-            @Nullable String note,
+            @Nullable ModerationNote note,
             PlayerIdentifier dismissedBy,
             Instant dismissedAt) implements QuestionReportEvent {
     }

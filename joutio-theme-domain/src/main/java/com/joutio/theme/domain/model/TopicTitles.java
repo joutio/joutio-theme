@@ -1,67 +1,35 @@
 package com.joutio.theme.domain.model;
 
-import com.joutio.theme.domain.exception.TopicProblems;
-import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.microservice.core.domain.model.i18n.Language;
+import org.jmolecules.ddd.types.ValueObject;
 
-import java.util.LinkedHashMap;
-import java.util.List;
+import java.util.EnumMap;
 import java.util.Map;
 
-/**
- * Titres thématiques personnalisés d'un sujet, dans une langue : un libellé par palier de rareté (ex. Histoire →
- * {@code OR: "Maréchal d'Empire"}). Optionnels : sans titre, le client compose « palier · nom du sujet ».
- *
- * <p>Les clés de palier sont le miroir de {@code MasteryTier} (progression) : le domaine theme ne dépend d'aucun autre
- * {@code *-domain}. Toute clé inconnue est refusée.</p>
- */
-public final class TopicTitles {
+/** Les titres personnalisés d'un sujet, par langue puis par palier ; une langue sans titre n'y figure pas. */
+public record TopicTitles(Map<Language, TopicTierTitles> values) implements ValueObject {
 
-    /** Clés de palier attendues, dans l'ordre croissant. */
-    public static final List<String> TIERS = List.of(
-            "FER", "BRONZE", "ARGENT", "OR", "PLATINE", "EMERAUDE", "DIAMANT");
+    public static final TopicTitles NONE = new TopicTitles(Map.of());
 
-    public static final int MAX_LABEL_LENGTH = 40;
-
-    private TopicTitles() {
+    public TopicTitles {
+        Map<Language, TopicTierTitles> kept = new EnumMap<>(Language.class);
+        for (Map.Entry<Language, TopicTierTitles> entry : values.entrySet()) {
+            if (!entry.getValue().none()) {
+                kept.put(entry.getKey(), entry.getValue());
+            }
+        }
+        values = Map.copyOf(kept);
     }
 
-    /**
-     * Les titres d'une langue, normalisés : paliers en majuscules, libellés sans espaces autour. Une carte vide
-     * efface les titres de la langue.
-     */
-    public static Map<String, String> normalize(TopicIdentifier topicId, Map<String, String> titles) {
-        Map<String, String> clean = new LinkedHashMap<>();
-        if (titles == null) {
-            return clean;
-        }
-        for (Map.Entry<String, String> entry : titles.entrySet()) {
-            String tier = requireTier(topicId, entry.getKey());
-            String label = requireLabel(topicId, tier, entry.getValue());
-            clean.put(tier, label);
-        }
-        return clean;
+    public TopicTierTitles in(Language language) {
+        return values.getOrDefault(language, TopicTierTitles.NONE);
     }
 
-    private static String requireTier(TopicIdentifier topicId, String tier) {
-        String key = "";
-        if (tier != null) {
-            key = tier.trim().toUpperCase();
-        }
-        if (!TIERS.contains(key)) {
-            throw new TopicProblems.InvalidTopicTitlesProblem(topicId.value(), "unknown mastery tier '" + tier + "'");
-        }
-        return key;
-    }
-
-    private static String requireLabel(TopicIdentifier topicId, String tier, String label) {
-        if (label == null || label.isBlank()) {
-            throw new TopicProblems.InvalidTopicTitlesProblem(topicId.value(), "title label is required for " + tier);
-        }
-        String value = label.trim();
-        if (value.length() > MAX_LABEL_LENGTH) {
-            throw new TopicProblems.InvalidTopicTitlesProblem(topicId.value(),
-                    "title label too long for " + tier + " (" + value.length() + " > " + MAX_LABEL_LENGTH + ")");
-        }
-        return value;
+    /** Des titres vides retirent la langue. */
+    public TopicTitles with(Language language, TopicTierTitles titles) {
+        Map<Language, TopicTierTitles> next = new EnumMap<>(Language.class);
+        next.putAll(values);
+        next.put(language, titles);
+        return new TopicTitles(next);
     }
 }

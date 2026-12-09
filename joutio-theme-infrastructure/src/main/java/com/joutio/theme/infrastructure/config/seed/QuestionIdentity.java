@@ -1,8 +1,11 @@
 package com.joutio.theme.infrastructure.config.seed;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.model.MediaUrl;
 import com.joutio.theme.domain.model.QuestionContent;
+import com.joutio.theme.domain.model.QuestionContents;
 import com.joutio.theme.domain.query.Question;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Identité stable d'une question de seed : le texte peut être dupliqué dans un thème
@@ -19,24 +22,28 @@ public record QuestionIdentity(String text, String imageKey) {
     private static final int IMAGE_KEY_SEGMENTS = 3;
 
     public static QuestionIdentity of(QuestionSeedDefinition definition) {
-        return new QuestionIdentity(definition.contents().get(Language.FR).text(), imageKey(definition.imageUrl()));
+        return of(definition.contents(), definition.imageUrl());
     }
 
     public static QuestionIdentity of(Question question) {
-        QuestionContent french = question.contents().get(Language.FR);
+        return of(question.contents(), question.imageUrl());
+    }
+
+    private static QuestionIdentity of(QuestionContents contents, @Nullable MediaUrl imageUrl) {
+        QuestionContent french = contents.in(Language.FR);
         String text = null;
         if (french != null) {
-            text = french.text();
+            text = french.text().value();
         }
-        return new QuestionIdentity(text, imageKey(question.imageUrl()));
+        return new QuestionIdentity(text, imageKey(imageUrl));
     }
 
     /** Fin du chemin de l'image (au plus trois segments), sans schéma, hôte ni préfixe de bucket. */
-    static String imageKey(String imageUrl) {
-        if (imageUrl == null || imageUrl.isBlank()) {
+    static @Nullable String imageKey(@Nullable MediaUrl imageUrl) {
+        if (imageUrl == null) {
             return null;
         }
-        String path = imageUrl.trim();
+        String path = imageUrl.value();
         int query = path.indexOf('?');
         if (query >= 0) {
             path = path.substring(0, query);

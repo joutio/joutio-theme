@@ -3,14 +3,22 @@ package com.joutio.theme.domain.event;
 import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.MediaUrl;
+import com.joutio.theme.domain.model.ModerationNote;
+import com.joutio.theme.domain.model.PlayableQuestions;
 import com.joutio.theme.domain.model.TopicCategory;
+import com.joutio.theme.domain.model.TopicDescription;
+import com.joutio.theme.domain.model.TopicDescriptions;
+import com.joutio.theme.domain.model.TopicName;
+import com.joutio.theme.domain.model.TopicNames;
 import com.joutio.theme.domain.model.TopicTeamRole;
+import com.joutio.theme.domain.model.TopicTierTitles;
+import com.joutio.theme.domain.model.TopicTitles;
 import com.joutio.theme.domain.model.TopicUnpublishReason;
 import org.jmolecules.event.types.DomainEvent;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
-import java.util.Map;
 
 /** Les faits d'un sujet ({@code TopicAggregate}) : un fait par champ modifié, seulement si la valeur change. */
 public sealed interface TopicEvent extends DomainEvent {
@@ -21,12 +29,12 @@ public sealed interface TopicEvent extends DomainEvent {
     record TopicCreatedEvent(
             TopicIdentifier topicId,
             PlayerIdentifier creatorId,
-            Map<Language, String> names,
-            Map<Language, String> descriptions,
+            TopicNames names,
+            TopicDescriptions descriptions,
             TopicCategory category,
-            @Nullable String imageUrl,
-            @Nullable String pictogramUrl,
-            Map<Language, Map<String, String>> titles,
+            @Nullable MediaUrl imageUrl,
+            @Nullable MediaUrl pictogramUrl,
+            TopicTitles titles,
             boolean official,
             Instant createdAt) implements TopicEvent {
     }
@@ -34,7 +42,7 @@ public sealed interface TopicEvent extends DomainEvent {
     record TopicNameUpdatedEvent(
             TopicIdentifier topicId,
             Language language,
-            String name,
+            TopicName name,
             PlayerIdentifier updatedBy,
             Instant updatedAt) implements TopicEvent {
     }
@@ -43,7 +51,7 @@ public sealed interface TopicEvent extends DomainEvent {
     record TopicDescriptionUpdatedEvent(
             TopicIdentifier topicId,
             Language language,
-            @Nullable String description,
+            @Nullable TopicDescription description,
             PlayerIdentifier updatedBy,
             Instant updatedAt) implements TopicEvent {
     }
@@ -57,30 +65,30 @@ public sealed interface TopicEvent extends DomainEvent {
 
     record TopicImageUpdatedEvent(
             TopicIdentifier topicId,
-            @Nullable String imageUrl,
+            @Nullable MediaUrl imageUrl,
             PlayerIdentifier updatedBy,
             Instant updatedAt) implements TopicEvent {
     }
 
     record TopicBannerUpdatedEvent(
             TopicIdentifier topicId,
-            @Nullable String bannerUrl,
+            @Nullable MediaUrl bannerUrl,
             PlayerIdentifier updatedBy,
             Instant updatedAt) implements TopicEvent {
     }
 
     record TopicPictogramUpdatedEvent(
             TopicIdentifier topicId,
-            @Nullable String pictogramUrl,
+            @Nullable MediaUrl pictogramUrl,
             PlayerIdentifier updatedBy,
             Instant updatedAt) implements TopicEvent {
     }
 
-    /** Les titres d'une langue, par palier ; vide, la langue n'a plus de titre. */
+    /** Les titres d'une langue, par palier ; aucun titre : la langue n'en a plus. */
     record TopicTitlesUpdatedEvent(
             TopicIdentifier topicId,
             Language language,
-            Map<String, String> titles,
+            TopicTierTitles titles,
             PlayerIdentifier updatedBy,
             Instant updatedAt) implements TopicEvent {
     }
@@ -106,7 +114,7 @@ public sealed interface TopicEvent extends DomainEvent {
             TopicIdentifier topicId,
             PlayerIdentifier creatorId,
             TopicUnpublishReason reason,
-            int playableQuestions,
+            PlayableQuestions playableQuestions,
             PlayerIdentifier unpublishedBy,
             Instant unpublishedAt) implements TopicEvent {
     }
@@ -114,7 +122,7 @@ public sealed interface TopicEvent extends DomainEvent {
     /** Fermé par la modération : brouillon, publication bloquée ; {@code reason} est communiqué au créateur. */
     record TopicClosedEvent(
             TopicIdentifier topicId,
-            String reason,
+            ModerationNote reason,
             PlayerIdentifier closedBy,
             Instant closedAt) implements TopicEvent {
     }

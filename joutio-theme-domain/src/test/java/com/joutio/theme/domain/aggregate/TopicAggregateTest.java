@@ -7,9 +7,20 @@ import com.joutio.theme.domain.exception.QuestionProblems;
 import com.joutio.theme.domain.exception.TopicProblems;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.MediaUrl;
+import com.joutio.theme.domain.model.ModerationNote;
+import com.joutio.theme.domain.model.PlayableQuestions;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicCategory;
+import com.joutio.theme.domain.model.TopicDescription;
+import com.joutio.theme.domain.model.TopicDescriptions;
+import com.joutio.theme.domain.model.TopicName;
+import com.joutio.theme.domain.model.TopicNames;
 import com.joutio.theme.domain.model.TopicTeamRole;
+import com.joutio.theme.domain.model.TopicTierTitles;
+import com.joutio.theme.domain.model.TopicTitle;
+import com.joutio.theme.domain.model.TopicTitleTier;
+import com.joutio.theme.domain.model.TopicTitles;
 import com.joutio.theme.domain.model.TopicUnpublishReason;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.modelling.command.Repository;
@@ -29,16 +40,18 @@ class TopicAggregateTest {
     private static final PlayerIdentifier STRANGER = new PlayerIdentifier("stranger");
     private static final Requester CREATOR_PREMIUM = Requester.player(CREATOR, true);
     private static final Requester CREATOR_FREE = Requester.player(CREATOR, false);
+    private static final TopicNames NAMES = new TopicNames(Map.of(Language.FR, new TopicName("Histoire")));
+    private static final ModerationNote DMCA = new ModerationNote("DMCA");
 
     private final AggregateTestFixture<TopicAggregate> fixture = new AggregateTestFixture<>(TopicAggregate.class);
 
     /** Ce que fait {@code TopicCommandHandler} : il compte les questions jouables avant d'appeler l'agrégat. */
-    static final class PlayableQuestions {
+    static final class PlayableQuestionsHandler {
 
         private final Repository<TopicAggregate> topics;
-        private final int playable;
+        private final PlayableQuestions playable;
 
-        PlayableQuestions(Repository<TopicAggregate> topics, int playable) {
+        PlayableQuestionsHandler(Repository<TopicAggregate> topics, PlayableQuestions playable) {
             this.topics = topics;
             this.playable = playable;
         }
@@ -55,7 +68,8 @@ class TopicAggregateTest {
     }
 
     private void playable(int questions) {
-        fixture.registerAnnotatedCommandHandler(new PlayableQuestions(fixture.getRepository(), questions));
+        fixture.registerAnnotatedCommandHandler(
+                new PlayableQuestionsHandler(fixture.getRepository(), new PlayableQuestions(questions)));
     }
 
     @BeforeEach
@@ -66,35 +80,31 @@ class TopicAggregateTest {
     @Test
     void create_recordsTheDraftAndItsCreator() {
         fixture.givenNoPriorActivity()
-                .when(create(Map.of(Language.FR, " Histoire "), false, CREATOR_FREE))
-                .expectEvents(created(Map.of(Language.FR, "Histoire"), false));
-    }
-
-    @Test
-    void create_withoutFrenchName_isRejected() {
-        fixture.givenNoPriorActivity()
-                .when(create(Map.of(Language.EN, "History"), false, CREATOR_FREE))
-                .expectException(TopicProblems.TopicNameEmptyProblem.class);
+                .when(create(false, CREATOR_FREE))
+                .expectEvents(created(false));
     }
 
     @Test
     void create_official_byAPlayer_isRejected() {
         fixture.givenNoPriorActivity()
-                .when(create(Map.of(Language.FR, "Histoire"), true, CREATOR_PREMIUM))
+                .when(create(true, CREATOR_PREMIUM))
                 .expectException(TopicProblems.TopicNotOwnerProblem.class);
     }
 
     @Test
     void updateName_recordsTheLanguageName() {
         fixture.given(created())
-                .when(new TopicCommand.UpdateTopicNameCommand(TOPIC, CREATOR_FREE, Language.EN, "History", NOW))
-                .expectEvents(new TopicEvent.TopicNameUpdatedEvent(TOPIC, Language.EN, "History", CREATOR, NOW));
+                .when(new TopicCommand.UpdateTopicNameCommand(TOPIC, CREATOR_FREE, Language.EN, new TopicName("History"),
+                        NOW))
+                .expectEvents(new TopicEvent.TopicNameUpdatedEvent(TOPIC, Language.EN, new TopicName("History"), CREATOR,
+                        NOW));
     }
 
     @Test
     void updateName_unchanged_isANoOp() {
         fixture.given(created())
-                .when(new TopicCommand.UpdateTopicNameCommand(TOPIC, CREATOR_FREE, Language.FR, "Histoire", NOW))
+                .when(new TopicCommand.UpdateTopicNameCommand(TOPIC, CREATOR_FREE, Language.FR, new TopicName("Histoire"),
+                        NOW))
                 .expectNoEvents();
     }
 
@@ -102,40 +112,40 @@ class TopicAggregateTest {
     void updateName_byAStranger_isRejected() {
         fixture.given(created())
                 .when(new TopicCommand.UpdateTopicNameCommand(TOPIC, Requester.player(STRANGER, true), Language.FR,
-                        "Autre", NOW))
+                        new TopicName("Autre"), NOW))
                 .expectException(TopicProblems.TopicNotOwnerProblem.class);
     }
 
     @Test
-    void updateDescription_blank_clearsIt() {
-        fixture.given(created(), new TopicEvent.TopicDescriptionUpdatedEvent(TOPIC, Language.FR, "Texte", CREATOR,
-                        NOW))
-                .when(new TopicCommand.UpdateTopicDescriptionCommand(TOPIC, CREATOR_FREE, Language.FR, " ", NOW))
+    void updateDescription_none_clearsIt() {
+        fixture.given(created(), new TopicEvent.TopicDescriptionUpdatedEvent(TOPIC, Language.FR,
+                        new TopicDescription("Texte"), CREATOR, NOW))
+                .when(new TopicCommand.UpdateTopicDescriptionCommand(TOPIC, CREATOR_FREE, Language.FR, null, NOW))
                 .expectEvents(new TopicEvent.TopicDescriptionUpdatedEvent(TOPIC, Language.FR, null, CREATOR, NOW));
     }
 
     @Test
-    void updateImage_tooLong_isRejected() {
+    void updateImage_recordsTheImage() {
+        MediaUrl image = new MediaUrl("https://media.joutio.com/histoire.webp");
         fixture.given(created())
-                .when(new TopicCommand.UpdateTopicImageCommand(TOPIC, CREATOR_FREE, "x".repeat(1025), NOW))
-                .expectException(TopicProblems.TopicImageUrlTooLongProblem.class);
+                .when(new TopicCommand.UpdateTopicImageCommand(TOPIC, CREATOR_FREE, image, NOW))
+                .expectEvents(new TopicEvent.TopicImageUpdatedEvent(TOPIC, image, CREATOR, NOW));
     }
 
     @Test
-    void updateTitles_unknownTier_isRejected() {
+    void updateTitles_recordsTheTitles() {
+        TopicTierTitles titles = new TopicTierTitles(Map.of(TopicTitleTier.OR, new TopicTitle("Maréchal")));
         fixture.given(created())
-                .when(new TopicCommand.UpdateTopicTitlesCommand(TOPIC, CREATOR_FREE, Language.FR,
-                        Map.of("MYTHIQUE", "Dieu"), NOW))
-                .expectException(TopicProblems.InvalidTopicTitlesProblem.class);
+                .when(new TopicCommand.UpdateTopicTitlesCommand(TOPIC, CREATOR_FREE, Language.FR, titles, NOW))
+                .expectEvents(new TopicEvent.TopicTitlesUpdatedEvent(TOPIC, Language.FR, titles, CREATOR, NOW));
     }
 
     @Test
-    void updateTitles_recordsTheNormalizedTitles() {
+    void updateTitles_unchanged_isANoOp() {
         fixture.given(created())
                 .when(new TopicCommand.UpdateTopicTitlesCommand(TOPIC, CREATOR_FREE, Language.FR,
-                        Map.of("or", " Maréchal "), NOW))
-                .expectEvents(new TopicEvent.TopicTitlesUpdatedEvent(TOPIC, Language.FR, Map.of("OR", "Maréchal"),
-                        CREATOR, NOW));
+                        TopicTierTitles.NONE, NOW))
+                .expectNoEvents();
     }
 
     @Test
@@ -163,7 +173,7 @@ class TopicAggregateTest {
 
     @Test
     void publish_closedTopic_isRejected() {
-        fixture.given(created(), new TopicEvent.TopicClosedEvent(TOPIC, "DMCA", STRANGER, NOW))
+        fixture.given(created(), new TopicEvent.TopicClosedEvent(TOPIC, DMCA, STRANGER, NOW))
                 .when(new TopicCommand.PublishTopicCommand(TOPIC, CREATOR_FREE, NOW))
                 .expectException(TopicProblems.TopicClosedProblem.class);
     }
@@ -174,7 +184,8 @@ class TopicAggregateTest {
                 .when(new TopicCommand.UnpublishTopicCommand(TOPIC, Requester.system(),
                         TopicUnpublishReason.ACCOUNT_DELETION, NOW))
                 .expectEvents(new TopicEvent.TopicUnpublishedEvent(TOPIC, CREATOR,
-                        TopicUnpublishReason.ACCOUNT_DELETION, 7, Requester.system().playerId(), NOW));
+                        TopicUnpublishReason.ACCOUNT_DELETION, new PlayableQuestions(7), Requester.system().playerId(),
+                        NOW));
     }
 
     @Test
@@ -187,8 +198,8 @@ class TopicAggregateTest {
 
     @Test
     void close_twice_isANoOp() {
-        fixture.given(created(), new TopicEvent.TopicClosedEvent(TOPIC, "DMCA", STRANGER, NOW))
-                .when(new TopicCommand.CloseTopicCommand(TOPIC, Requester.staff(STRANGER), "DMCA", NOW))
+        fixture.given(created(), new TopicEvent.TopicClosedEvent(TOPIC, DMCA, STRANGER, NOW))
+                .when(new TopicCommand.CloseTopicCommand(TOPIC, Requester.staff(STRANGER), DMCA, NOW))
                 .expectNoEvents();
     }
 
@@ -290,35 +301,34 @@ class TopicAggregateTest {
                 .expectException(TopicProblems.TopicNotOwnerProblem.class);
     }
 
-    private static TopicCommand.CreateTopicCommand create(Map<Language, String> names, boolean official,
-                                                         Requester requester) {
+    private static TopicCommand.CreateTopicCommand create(boolean official, Requester requester) {
         return new TopicCommand.CreateTopicCommand(
                 TOPIC,
                 requester,
-                names,
-                Map.of(),
+                NAMES,
+                TopicDescriptions.NONE,
                 TopicCategory.HISTORY,
                 null,
                 null,
-                Map.of(),
+                TopicTitles.NONE,
                 official,
                 NOW);
     }
 
     private static TopicEvent.TopicCreatedEvent created() {
-        return created(Map.of(Language.FR, "Histoire"), false);
+        return created(false);
     }
 
-    private static TopicEvent.TopicCreatedEvent created(Map<Language, String> names, boolean official) {
+    private static TopicEvent.TopicCreatedEvent created(boolean official) {
         return new TopicEvent.TopicCreatedEvent(
                 TOPIC,
                 CREATOR,
-                names,
-                Map.of(),
+                NAMES,
+                TopicDescriptions.NONE,
                 TopicCategory.HISTORY,
                 null,
                 null,
-                Map.of(),
+                TopicTitles.NONE,
                 official,
                 NOW);
     }

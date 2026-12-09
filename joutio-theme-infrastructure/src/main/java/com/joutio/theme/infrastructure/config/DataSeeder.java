@@ -15,6 +15,7 @@ import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionStatus;
+import com.joutio.theme.domain.model.TopicDescriptions;
 import com.joutio.theme.domain.query.Topic;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.infrastructure.config.seed.QuestionIdentity;
@@ -39,7 +40,7 @@ import org.springframework.web.client.ResourceAccessException;
 import java.net.ConnectException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.EnumMap;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -259,11 +260,11 @@ public class DataSeeder {
                         topicId,
                         Requester.system(),
                         definition.names(),
-                        definition.description() == null ? Map.of() : Map.of(Language.FR, definition.description()),
+                        descriptions(definition),
                         definition.category(),
                         definition.imageUrl(),
                         definition.pictogramUrl(),
-                        titles(definition),
+                        definition.titles(),
                         true,
                         Instant.now()));
                 createdTopic = true;
@@ -423,17 +424,13 @@ public class DataSeeder {
     }
 
     private int addMissingTranslations(Question existing, QuestionSeedDefinition question) {
-        Map<Language, QuestionContent> missing = new EnumMap<>(Language.class);
-        for (Map.Entry<Language, QuestionContent> content : question.contents().entrySet()) {
-            if (!existing.contents().containsKey(content.getKey())) {
-                missing.put(content.getKey(), content.getValue());
+        List<QuestionContent> missing = new ArrayList<>();
+        for (QuestionContent content : question.contents().values().values()) {
+            if (existing.contents().in(content.language()) == null) {
+                missing.add(content);
             }
         }
-        if (missing.isEmpty()) {
-            return 0;
-        }
-
-        for (QuestionContent content : missing.values()) {
+        for (QuestionContent content : missing) {
             send(new QuestionCommand.UpdateQuestionContentCommand(
                     existing.questionId(),
                     Requester.system(),
@@ -548,12 +545,9 @@ public class DataSeeder {
         SKIPPED
     }
 
-    /** Les titres du seed, langue par langue (vide sans titres). */
-    private static Map<Language, Map<String, String>> titles(TopicSeedDefinition definition) {
-        if (definition.titles() == null) {
-            return Map.of();
-        }
-        return definition.titles();
+    /** La description du seed, en français ; aucune sans description. */
+    private static TopicDescriptions descriptions(TopicSeedDefinition definition) {
+        return TopicDescriptions.NONE.with(Language.FR, definition.description());
     }
 
     /** Envoie la commande et attend son résultat ; un refus remonte en {@link CompletionException}. */

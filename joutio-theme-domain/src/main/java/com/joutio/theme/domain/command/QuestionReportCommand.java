@@ -7,14 +7,16 @@ import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.model.QuestionReportReason;
+import com.joutio.theme.domain.model.ModerationNote;
+import com.joutio.theme.domain.model.QuestionReportReasons;
 import com.joutio.theme.domain.model.QuestionReportSnapshot;
+import com.joutio.theme.domain.model.ReportComment;
 import com.joutio.theme.domain.model.Requester;
 import org.axonframework.modelling.command.TargetAggregateIdentifier;
+import org.jmolecules.architecture.cqrs.Command;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
-import java.util.Set;
 
 /** Commandes du fil des signalements d'une question ({@code QuestionReportThreadAggregate}). */
 public sealed interface QuestionReportCommand {
@@ -27,6 +29,7 @@ public sealed interface QuestionReportCommand {
      *
      * @param topicCreatorId créateur du sujet, figé pour que notification le prévienne sans lecture
      */
+    @Command
     record ReportQuestionCommand(
             @TargetAggregateIdentifier QuestionReportThreadIdentifier threadId,
             QuestionIdentifier questionId,
@@ -34,8 +37,8 @@ public sealed interface QuestionReportCommand {
             PlayerIdentifier topicCreatorId,
             PlayerIdentifier reporterId,
             @Nullable GameIdentifier gameId,
-            Set<QuestionReportReason> reasons,
-            @Nullable String comment,
+            QuestionReportReasons reasons,
+            @Nullable ReportComment comment,
             Language language,
             QuestionReportSnapshot snapshot,
             Instant reportedAt) implements QuestionReportCommand {
@@ -45,20 +48,22 @@ public sealed interface QuestionReportCommand {
      * Clôt un signalement, la question corrigée (gestionnaire du sujet, ou administrateur de Joutio). Sans effet sur
      * un signalement déjà clos. Traitée par {@code QuestionCommandHandler}, qui lit le rôle du demandeur.
      */
+    @Command
     record ResolveQuestionReportCommand(
             @TargetAggregateIdentifier QuestionReportThreadIdentifier threadId,
             QuestionReportIdentifier reportId,
             Requester requester,
-            @Nullable String note,
+            @Nullable ModerationNote note,
             Instant resolvedAt) implements QuestionReportCommand {
     }
 
     /** Clôt un signalement sans modifier la question ; mêmes droits que {@link ResolveQuestionReportCommand}. */
+    @Command
     record DismissQuestionReportCommand(
             @TargetAggregateIdentifier QuestionReportThreadIdentifier threadId,
             QuestionReportIdentifier reportId,
             Requester requester,
-            @Nullable String note,
+            @Nullable ModerationNote note,
             Instant dismissedAt) implements QuestionReportCommand {
     }
 }

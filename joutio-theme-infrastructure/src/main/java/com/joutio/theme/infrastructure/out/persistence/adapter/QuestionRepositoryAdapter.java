@@ -4,16 +4,13 @@ import com.joutio.microservice.core.infrastructure.adapter.AnnotationSearchableE
 import com.joutio.microservice.core.infrastructure.adapter.JpaSearchAdapter;
 import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
 import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
-import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionChoice;
-import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
-import com.joutio.theme.domain.model.SearchText;
 import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
 import com.joutio.theme.domain.query.EditorQuestion;
 import com.joutio.theme.domain.query.Question;
@@ -28,10 +25,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 @Component
@@ -54,9 +48,9 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort {
                 .orElseGet(QuestionJpaEntity::new);
         entity.setQuestionId(question.questionId().value());
         entity.setTopicId(question.topicId().value());
-        entity.setContents(new ArrayList<>(question.contents().values()));
-        entity.setSearchText(searchText(question.contents().values()));
-        entity.setImageUrl(question.imageUrl());
+        entity.setContents(QuestionContentMapping.toJson(question.contents()));
+        entity.setSearchText(QuestionContentMapping.searchText(question.contents()));
+        entity.setImageUrl(MediaUrlMapping.toColumn(question.imageUrl()));
         entity.setCorrectAnswer(question.correctAnswer().name());
         entity.setStatus(question.status().name());
         entity.setDifficulty(nameOf(question.difficulty()));
@@ -64,13 +58,13 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort {
         entity.setUpdatedBy(question.updatedBy().value());
         entity.setCreatedAt(question.createdAt());
         entity.setUpdatedAt(question.updatedAt());
-        entity.setRejectionReason(question.rejectionReason());
+        entity.setRejectionReason(ModerationNoteMapping.toColumn(question.rejectionReason()));
         entity.setSuspensionReason(nameOf(question.suspensionReason()));
-        entity.setSuspensionNote(question.suspensionNote());
+        entity.setSuspensionNote(ModerationNoteMapping.toColumn(question.suspensionNote()));
         entity.setSuspendedAt(question.suspendedAt());
         entity.setSuspendedBy(valueOf(question.suspendedBy()));
         entity.setReinstatedAt(question.reinstatedAt());
-        entity.setArchiveNote(question.archiveNote());
+        entity.setArchiveNote(ModerationNoteMapping.toColumn(question.archiveNote()));
         entity.setArchivedAt(question.archivedAt());
         entity.setArchivedBy(valueOf(question.archivedBy()));
         entity.setRestoredAt(question.restoredAt());
@@ -126,14 +120,6 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort {
         questions.deleteById(questionId.value());
     }
 
-    private static String searchText(Collection<QuestionContent> contents) {
-        List<String> normalized = new ArrayList<>();
-        for (QuestionContent content : contents) {
-            normalized.add(SearchText.normalize(content.text()));
-        }
-        return String.join(" ", normalized);
-    }
-
     private static List<Question> toQuestions(List<QuestionJpaEntity> entities) {
         List<Question> result = new ArrayList<>();
         for (QuestionJpaEntity entity : entities) {
@@ -154,15 +140,11 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort {
     }
 
     private static Question toQuestion(QuestionColumns entity) {
-        Map<Language, QuestionContent> contents = new EnumMap<>(Language.class);
-        for (QuestionContent content : entity.getContents()) {
-            contents.put(content.language(), content);
-        }
         return Question.builder()
                 .questionId(new QuestionIdentifier(entity.getQuestionId()))
                 .topicId(new TopicIdentifier(entity.getTopicId()))
-                .contents(contents)
-                .imageUrl(entity.getImageUrl())
+                .contents(QuestionContentMapping.toContents(entity.getContents()))
+                .imageUrl(MediaUrlMapping.toMediaUrl(entity.getImageUrl()))
                 .correctAnswer(QuestionChoice.valueOf(entity.getCorrectAnswer()))
                 .status(QuestionStatus.valueOf(entity.getStatus()))
                 .difficulty(difficulty(entity.getDifficulty()))
@@ -170,13 +152,13 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort {
                 .updatedBy(new PlayerIdentifier(entity.getUpdatedBy()))
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
-                .rejectionReason(entity.getRejectionReason())
+                .rejectionReason(ModerationNoteMapping.toNote(entity.getRejectionReason()))
                 .suspensionReason(suspensionReason(entity.getSuspensionReason()))
-                .suspensionNote(entity.getSuspensionNote())
+                .suspensionNote(ModerationNoteMapping.toNote(entity.getSuspensionNote()))
                 .suspendedAt(entity.getSuspendedAt())
                 .suspendedBy(player(entity.getSuspendedBy()))
                 .reinstatedAt(entity.getReinstatedAt())
-                .archiveNote(entity.getArchiveNote())
+                .archiveNote(ModerationNoteMapping.toNote(entity.getArchiveNote()))
                 .archivedAt(entity.getArchivedAt())
                 .archivedBy(player(entity.getArchivedBy()))
                 .restoredAt(entity.getRestoredAt())

@@ -76,7 +76,7 @@ public class QuestionQueryHandler {
         }
         List<Question> candidates = new ArrayList<>();
         for (Question question : questions.findByTopicAndStatus(query.topicId(), QuestionStatus.APPROVED)) {
-            if (question.contents().keySet().containsAll(query.languages())) {
+            if (question.contents().coverAll(query.languages())) {
                 candidates.add(question);
             }
         }
@@ -100,7 +100,7 @@ public class QuestionQueryHandler {
         for (Set<Language> languages : languageCombinations()) {
             int count = 0;
             for (Question question : approved) {
-                if (question.contents().keySet().containsAll(languages)) {
+                if (question.contents().coverAll(languages)) {
                     count++;
                 }
             }
@@ -114,7 +114,7 @@ public class QuestionQueryHandler {
     public List<EditorQuestion> handle(QuestionQuery.GetEditorQuestionsQuery query) {
         Requester viewer = query.viewer();
         TopicTeamRole role = topics.findById(query.topicId())
-                .map(topic -> topic.roleOf(viewer.playerId()))
+                .map(topic -> topic.team().roleOf(viewer.playerId()))
                 .orElse(null);
         TopicPermissions permissions = viewer.permissions(role);
         if (!permissions.canContribute()) {

@@ -12,13 +12,21 @@ import com.joutio.theme.domain.command.TopicCommand;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.query.Question;
+import com.joutio.theme.domain.model.MediaUrl;
+import com.joutio.theme.domain.model.QuestionAnswers;
 import com.joutio.theme.domain.model.QuestionChoice;
 import com.joutio.theme.domain.model.QuestionContent;
+import com.joutio.theme.domain.model.QuestionContents;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionStatus;
+import com.joutio.theme.domain.model.QuestionText;
 import com.joutio.theme.domain.query.Topic;
 import com.joutio.theme.domain.model.TopicCategory;
+import com.joutio.theme.domain.model.TopicDescription;
+import com.joutio.theme.domain.model.TopicName;
+import com.joutio.theme.domain.model.TopicNames;
 import com.joutio.theme.domain.model.TopicStatus;
+import com.joutio.theme.domain.model.TopicTitles;
 import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicSeedPolicyPort;
@@ -40,7 +48,6 @@ import org.mockito.quality.Strictness;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -50,6 +57,8 @@ import java.util.function.Function;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class DataSeederTest {
+
+    private static final TopicNames NAMES = new TopicNames(Map.of(Language.FR, new TopicName("Nom")));
 
     @Mock private CommandGateway commands;
     @Mock private TopicRepositoryPort topics;
@@ -96,7 +105,7 @@ class DataSeederTest {
         TopicCommand.CreateTopicCommand create = only(TopicCommand.CreateTopicCommand.class);
         assertThat(create.official()).isTrue();
         assertThat(create.requester().staff()).isTrue();
-        assertThat(create.descriptions()).containsEntry(Language.FR, "Description");
+        assertThat(create.descriptions().in(Language.FR)).isEqualTo(new TopicDescription("Description"));
         assertThat(sentOf(QuestionCommand.CreateQuestionCommand.class)).hasSize(2);
         assertThat(sentOf(QuestionCommand.ApproveQuestionCommand.class)).hasSize(2);
         assertThat(only(TopicCommand.PublishTopicCommand.class).topicId()).isEqualTo(new TopicIdentifier("topic-new"));
@@ -147,10 +156,9 @@ class DataSeederTest {
 
     @Test
     void addsMissingTranslationsByUpdatingTheContent() {
-        Map<Language, QuestionContent> contents = contents("Q1 ?");
-        contents.put(Language.EN, new QuestionContent(Language.EN, "Q1?", answers(), null));
-        when(seedDataLoader.loadAll()).thenReturn(List.of(new TopicSeedDefinition("topic-published",
-                Map.of(Language.FR, "Nom"), "Description", TopicCategory.GENERAL, null, null, null,
+        QuestionContents contents = contents("Q1 ?")
+                .with(new QuestionContent(Language.EN, new QuestionText("Q1?"), answers(), null));
+        when(seedDataLoader.loadAll()).thenReturn(List.of(definitionWith("topic-published",
                 List.of(new QuestionSeedDefinition(contents, QuestionChoice.A, null, null)))));
         when(topics.findById(new TopicIdentifier("topic-published")))
                 .thenReturn(Optional.of(topic("topic-published", TopicStatus.PUBLISHED, true)));
@@ -236,7 +244,7 @@ class DataSeederTest {
         seeder(true).run();
 
         assertThat(only(QuestionCommand.CreateQuestionCommand.class).imageUrl())
-                .isEqualTo("https://example.com/flag-3.png");
+                .isEqualTo(new MediaUrl("https://example.com/flag-3.png"));
         assertThat(sentOf(QuestionCommand.ApproveQuestionCommand.class))
                 .extracting(QuestionCommand.ApproveQuestionCommand::questionId)
                 .contains(new QuestionIdentifier("q-2")).doesNotContain(new QuestionIdentifier("q-1"));
@@ -316,33 +324,37 @@ class DataSeederTest {
     }
 
     private static TopicSeedDefinition definitionWith(String topicId, List<QuestionSeedDefinition> questions) {
-        return new TopicSeedDefinition(topicId, Map.of(Language.FR, "Nom"), "Description", TopicCategory.GENERAL,
-                null, null, null, questions);
+        return new TopicSeedDefinition(topicId, NAMES, new TopicDescription("Description"), TopicCategory.GENERAL,
+                null, null, TopicTitles.NONE, questions);
     }
 
     private static QuestionSeedDefinition seedQuestion(String text, String imageUrl, QuestionDifficulty difficulty) {
-        return new QuestionSeedDefinition(contents(text), QuestionChoice.A, imageUrl, difficulty);
+        return new QuestionSeedDefinition(contents(text), QuestionChoice.A, mediaUrl(imageUrl), difficulty);
     }
 
-    private static Map<QuestionChoice, String> answers() {
-        Map<QuestionChoice, String> answers = new EnumMap<>(QuestionChoice.class);
-        answers.put(QuestionChoice.A, "a");
-        answers.put(QuestionChoice.B, "b");
-        answers.put(QuestionChoice.C, "c");
-        answers.put(QuestionChoice.D, "d");
-        return answers;
+    private static QuestionAnswers answers() {
+        return new QuestionAnswers(Map.of(
+                QuestionChoice.A, "a",
+                QuestionChoice.B, "b",
+                QuestionChoice.C, "c",
+                QuestionChoice.D, "d"));
     }
 
-    private static Map<Language, QuestionContent> contents(String text) {
-        Map<Language, QuestionContent> contents = new EnumMap<>(Language.class);
-        contents.put(Language.FR, new QuestionContent(Language.FR, text, answers(), null));
-        return contents;
+    private static QuestionContents contents(String text) {
+        return QuestionContents.of(List.of(new QuestionContent(Language.FR, new QuestionText(text), answers(), null)));
+    }
+
+    private static MediaUrl mediaUrl(String url) {
+        if (url == null) {
+            return null;
+        }
+        return new MediaUrl(url);
     }
 
     private static Topic topic(String topicId, TopicStatus status, boolean official) {
         return Topic.builder()
                 .topicId(new TopicIdentifier(topicId))
-                .names(Map.of(Language.FR, "Nom"))
+                .names(NAMES)
                 .category(TopicCategory.GENERAL)
                 .status(status)
                 .official(official)
@@ -361,7 +373,7 @@ class DataSeederTest {
                 .questionId(new QuestionIdentifier(questionId))
                 .topicId(new TopicIdentifier("topic"))
                 .contents(contents(text))
-                .imageUrl(imageUrl)
+                .imageUrl(mediaUrl(imageUrl))
                 .correctAnswer(QuestionChoice.A)
                 .status(status)
                 .difficulty(difficulty)

@@ -30,10 +30,10 @@ class SeedTopicCoverUniquenessTest {
         Map<String, String> topicByImage = new HashMap<>();
         List<String> duplicates = new ArrayList<>();
         for (TopicSeedDefinition topic : topics) {
-            String image = topic.imageUrl();
-            if (image == null || image.isBlank()) {
+            if (topic.imageUrl() == null) {
                 continue;
             }
+            String image = topic.imageUrl().value();
             String previous = topicByImage.putIfAbsent(image, topic.topicId());
             if (previous != null) {
                 duplicates.add(previous + " + " + topic.topicId() + " -> " + image);

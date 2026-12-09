@@ -1,17 +1,20 @@
 package com.joutio.theme.domain.aggregate;
 
-import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.command.TopicCommand;
-import com.joutio.theme.domain.entity.TopicMemberEntity;
 import com.joutio.theme.domain.event.TopicEvent;
 import com.joutio.theme.domain.exception.QuestionProblems;
 import com.joutio.theme.domain.exception.TopicProblems;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.MediaUrl;
+import com.joutio.theme.domain.model.PlayableQuestions;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicCategory;
+import com.joutio.theme.domain.model.TopicDescriptions;
+import com.joutio.theme.domain.model.TopicNames;
 import com.joutio.theme.domain.model.TopicPermissions;
 import com.joutio.theme.domain.model.TopicStatus;
+import com.joutio.theme.domain.model.TopicTeam;
 import com.joutio.theme.domain.model.TopicTeamRole;
 import com.joutio.theme.domain.model.TopicTitles;
 import org.axonframework.commandhandling.CommandHandler;
@@ -22,42 +25,29 @@ import org.axonframework.spring.stereotype.Aggregate;
 import org.jmolecules.ddd.types.AggregateRoot;
 import org.jspecify.annotations.Nullable;
 
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
-import java.util.function.Supplier;
-
-import static com.joutio.theme.domain.model.TopicRules.MAX_BANNER_URL_LENGTH;
-import static com.joutio.theme.domain.model.TopicRules.MAX_DESCRIPTION_LENGTH;
-import static com.joutio.theme.domain.model.TopicRules.MAX_IMAGE_URL_LENGTH;
-import static com.joutio.theme.domain.model.TopicRules.MAX_NAME_LENGTH;
-import static com.joutio.theme.domain.model.TopicRules.MAX_PICTOGRAM_URL_LENGTH;
-import static com.joutio.theme.domain.model.TopicRules.MIN_QUESTIONS_TO_PUBLISH;
 
 /**
- * Un sujet : ses champs éditables, son statut (brouillon, publié, fermé) et son équipe ({@link TopicMemberEntity}).
- * Les droits viennent du {@link Requester} de chaque commande et du rôle qu'il tient dans l'équipe
- * ({@link TopicPermissions}). Les champs sont gardés pour n'émettre aucun fait quand rien ne change.
+ * Un sujet : ses champs éditables, son statut (brouillon, publié, fermé) et son équipe ({@link TopicTeam}). Les
+ * valeurs arrivent valides ; l'agrégat vérifie les droits du {@link Requester} ({@link TopicPermissions}) et les
+ * transitions, et n'émet aucun fait quand rien ne change.
  */
 @Aggregate
 public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdentifier> {
 
     @AggregateIdentifier
     private TopicIdentifier topicId;
-    private PlayerIdentifier creatorId;
-    private final Map<Language, String> names = new EnumMap<>(Language.class);
-    private final Map<Language, String> descriptions = new EnumMap<>(Language.class);
+    private TopicNames names;
+    private TopicDescriptions descriptions;
     private TopicCategory category;
-    private @Nullable String imageUrl;
-    private @Nullable String bannerUrl;
-    private @Nullable String pictogramUrl;
-    private final Map<Language, Map<String, String>> titles = new EnumMap<>(Language.class);
+    private @Nullable MediaUrl imageUrl;
+    private @Nullable MediaUrl bannerUrl;
+    private @Nullable MediaUrl pictogramUrl;
+    private TopicTitles titles;
     private boolean official;
     private TopicStatus status;
     private boolean closed;
-    private final Map<PlayerIdentifier, TopicMemberEntity> members = new HashMap<>();
+    private TopicTeam team;
 
     protected TopicAggregate() {
     }
@@ -69,29 +59,18 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
 
     @CommandHandler
     public TopicAggregate(TopicCommand.CreateTopicCommand command) {
-        TopicIdentifier topicId = command.topicId();
-        Requester requester = command.requester();
-        if (command.official()) {
-            requireStaff(topicId, requester);
+        if (command.official() && !command.requester().staff()) {
+            throw notOwner(command.topicId(), command.requester());
         }
-        Map<Language, String> names = requireNames(topicId, command.names());
-        Map<Language, String> descriptions = requireDescriptions(topicId, command.descriptions());
-        requireCategory(topicId, command.category());
-        String imageUrl = requireUrl(command.imageUrl(), MAX_IMAGE_URL_LENGTH,
-                () -> new TopicProblems.TopicImageUrlTooLongProblem(topicId.value(), MAX_IMAGE_URL_LENGTH));
-        String pictogramUrl = requireUrl(command.pictogramUrl(), MAX_PICTOGRAM_URL_LENGTH,
-                () -> new TopicProblems.TopicPictogramUrlTooLongProblem(topicId.value(), MAX_PICTOGRAM_URL_LENGTH));
-        Map<Language, Map<String, String>> titles = requireTitles(topicId, command.titles());
-
         AggregateLifecycle.apply(new TopicEvent.TopicCreatedEvent(
-                topicId,
-                requester.playerId(),
-                names,
-                descriptions,
+                command.topicId(),
+                command.requester().playerId(),
+                command.names(),
+                command.descriptions(),
                 command.category(),
-                imageUrl,
-                pictogramUrl,
-                titles,
+                command.imageUrl(),
+                command.pictogramUrl(),
+                command.titles(),
                 command.official(),
                 command.createdAt()));
     }
@@ -99,14 +78,13 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     @CommandHandler
     public void handle(TopicCommand.UpdateTopicNameCommand command) {
         requireManager(command.requester());
-        String name = requireName(topicId, command.name());
-        if (name.equals(names.get(command.language()))) {
+        if (command.name().equals(names.in(command.language()))) {
             return;
         }
         AggregateLifecycle.apply(new TopicEvent.TopicNameUpdatedEvent(
                 topicId,
                 command.language(),
-                name,
+                command.name(),
                 command.requester().playerId(),
                 command.updatedAt()));
     }
@@ -114,14 +92,13 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     @CommandHandler
     public void handle(TopicCommand.UpdateTopicDescriptionCommand command) {
         requireManager(command.requester());
-        String description = requireDescription(topicId, command.description());
-        if (Objects.equals(description, descriptions.get(command.language()))) {
+        if (Objects.equals(command.description(), descriptions.in(command.language()))) {
             return;
         }
         AggregateLifecycle.apply(new TopicEvent.TopicDescriptionUpdatedEvent(
                 topicId,
                 command.language(),
-                description,
+                command.description(),
                 command.requester().playerId(),
                 command.updatedAt()));
     }
@@ -129,7 +106,6 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     @CommandHandler
     public void handle(TopicCommand.UpdateTopicCategoryCommand command) {
         requireManager(command.requester());
-        requireCategory(topicId, command.category());
         if (command.category() == category) {
             return;
         }
@@ -143,14 +119,12 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     @CommandHandler
     public void handle(TopicCommand.UpdateTopicImageCommand command) {
         requireManager(command.requester());
-        String next = requireUrl(command.imageUrl(), MAX_IMAGE_URL_LENGTH,
-                () -> new TopicProblems.TopicImageUrlTooLongProblem(topicId.value(), MAX_IMAGE_URL_LENGTH));
-        if (Objects.equals(next, imageUrl)) {
+        if (Objects.equals(command.imageUrl(), imageUrl)) {
             return;
         }
         AggregateLifecycle.apply(new TopicEvent.TopicImageUpdatedEvent(
                 topicId,
-                next,
+                command.imageUrl(),
                 command.requester().playerId(),
                 command.updatedAt()));
     }
@@ -158,14 +132,12 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     @CommandHandler
     public void handle(TopicCommand.UpdateTopicBannerCommand command) {
         requireManager(command.requester());
-        String next = requireUrl(command.bannerUrl(), MAX_BANNER_URL_LENGTH,
-                () -> new TopicProblems.TopicBannerUrlTooLongProblem(topicId.value(), MAX_BANNER_URL_LENGTH));
-        if (Objects.equals(next, bannerUrl)) {
+        if (Objects.equals(command.bannerUrl(), bannerUrl)) {
             return;
         }
         AggregateLifecycle.apply(new TopicEvent.TopicBannerUpdatedEvent(
                 topicId,
-                next,
+                command.bannerUrl(),
                 command.requester().playerId(),
                 command.updatedAt()));
     }
@@ -173,14 +145,12 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     @CommandHandler
     public void handle(TopicCommand.UpdateTopicPictogramCommand command) {
         requireManager(command.requester());
-        String next = requireUrl(command.pictogramUrl(), MAX_PICTOGRAM_URL_LENGTH,
-                () -> new TopicProblems.TopicPictogramUrlTooLongProblem(topicId.value(), MAX_PICTOGRAM_URL_LENGTH));
-        if (Objects.equals(next, pictogramUrl)) {
+        if (Objects.equals(command.pictogramUrl(), pictogramUrl)) {
             return;
         }
         AggregateLifecycle.apply(new TopicEvent.TopicPictogramUpdatedEvent(
                 topicId,
-                next,
+                command.pictogramUrl(),
                 command.requester().playerId(),
                 command.updatedAt()));
     }
@@ -188,22 +158,20 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     @CommandHandler
     public void handle(TopicCommand.UpdateTopicTitlesCommand command) {
         requireManager(command.requester());
-        Map<String, String> next = TopicTitles.normalize(topicId, command.titles());
-        Map<String, String> current = titles.getOrDefault(command.language(), Map.of());
-        if (next.equals(current)) {
+        if (command.titles().equals(titles.in(command.language()))) {
             return;
         }
         AggregateLifecycle.apply(new TopicEvent.TopicTitlesUpdatedEvent(
                 topicId,
                 command.language(),
-                next,
+                command.titles(),
                 command.requester().playerId(),
                 command.updatedAt()));
     }
 
     @CommandHandler
     public void handle(TopicCommand.UpdateTopicOfficialCommand command) {
-        requireStaff(topicId, command.requester());
+        requireStaff(command.requester());
         if (command.official() == official) {
             return;
         }
@@ -214,15 +182,21 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
                 command.updatedAt()));
     }
 
-    /**
-     * Publie le brouillon : 7 questions jouables, approuvées dans une même langue. Appelée par
-     * {@code TopicCommandHandler}, qui les a comptées.
-     */
-    public void publish(TopicCommand.PublishTopicCommand command, int playableQuestions) {
+    /** Publie le brouillon, s'il a assez de questions jouables. Appelée par {@code TopicCommandHandler}, qui les compte. */
+    public void publish(TopicCommand.PublishTopicCommand command, PlayableQuestions playableQuestions) {
         requireManager(command.requester());
-        requireDraft();
-        requireOpen();
-        requirePlayable(playableQuestions);
+        if (status != TopicStatus.DRAFT) {
+            throw new TopicProblems.TopicNotInDraftProblem(topicId.value());
+        }
+        if (closed) {
+            throw new TopicProblems.TopicClosedProblem(topicId.value());
+        }
+        if (!playableQuestions.enough()) {
+            throw new QuestionProblems.NotEnoughApprovedQuestionsProblem(
+                    topicId.value(),
+                    playableQuestions.count(),
+                    PlayableQuestions.MINIMUM);
+        }
         AggregateLifecycle.apply(new TopicEvent.TopicPublishedEvent(
                 topicId,
                 command.requester().playerId(),
@@ -230,14 +204,14 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     }
 
     /** Repasse le sujet publié en brouillon ; sans effet sur un brouillon. Appelée par {@code TopicCommandHandler}. */
-    public void unpublish(TopicCommand.UnpublishTopicCommand command, int playableQuestions) {
+    public void unpublish(TopicCommand.UnpublishTopicCommand command, PlayableQuestions playableQuestions) {
         requireManager(command.requester());
         if (status != TopicStatus.PUBLISHED) {
             return;
         }
         AggregateLifecycle.apply(new TopicEvent.TopicUnpublishedEvent(
                 topicId,
-                creatorId,
+                team.creator(),
                 command.reason(),
                 playableQuestions,
                 command.requester().playerId(),
@@ -246,7 +220,7 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
 
     @CommandHandler
     public void handle(TopicCommand.CloseTopicCommand command) {
-        requireStaff(topicId, command.requester());
+        requireStaff(command.requester());
         if (closed) {
             return;
         }
@@ -259,7 +233,7 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
 
     @CommandHandler
     public void handle(TopicCommand.ReopenTopicCommand command) {
-        requireStaff(topicId, command.requester());
+        requireStaff(command.requester());
         if (!closed) {
             return;
         }
@@ -269,13 +243,19 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
                 command.reopenedAt()));
     }
 
+    /** Un brouillon seulement, par son créateur. */
     @CommandHandler
     public void handle(TopicCommand.DeleteTopicCommand command) {
-        requireCreator(command.requester());
-        requireDraft();
+        Requester requester = command.requester();
+        if (!requester.staff() && !team.isCreator(requester.playerId())) {
+            throw notOwner(topicId, requester);
+        }
+        if (status != TopicStatus.DRAFT) {
+            throw new TopicProblems.TopicNotInDraftProblem(topicId.value());
+        }
         AggregateLifecycle.apply(new TopicEvent.TopicDeletedEvent(
                 topicId,
-                command.requester().playerId(),
+                requester.playerId(),
                 command.deletedAt()));
     }
 
@@ -283,9 +263,11 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     @CommandHandler
     public void handle(TopicCommand.AddTopicMemberCommand command) {
         TopicPermissions permissions = requireManager(command.requester());
-        requireMembersAddable(permissions);
-        requireAssignableRole(command.requester(), command.memberId(), command.role(), command.memberPremium());
-        if (members.containsKey(command.memberId())) {
+        if (!permissions.canAddMembers()) {
+            throw new TopicProblems.TopicPremiumRequiredProblem(topicId.value());
+        }
+        requireAssignable(command.requester(), command.memberId(), command.role(), command.memberPremium());
+        if (team.includes(command.memberId())) {
             return;
         }
         AggregateLifecycle.apply(new TopicEvent.TopicMemberAddedEvent(
@@ -299,9 +281,12 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     @CommandHandler
     public void handle(TopicCommand.UpdateTopicMemberRoleCommand command) {
         requireManager(command.requester());
-        TopicMemberEntity member = requireMember(command.memberId());
-        requireAssignableRole(command.requester(), command.memberId(), command.role(), command.memberPremium());
-        if (member.has(command.role())) {
+        TopicTeamRole current = team.roleOf(command.memberId());
+        if (current == null) {
+            throw new TopicProblems.TopicMemberNotFoundProblem(topicId.value(), command.memberId().value());
+        }
+        requireAssignable(command.requester(), command.memberId(), command.role(), command.memberPremium());
+        if (current == command.role()) {
             return;
         }
         AggregateLifecycle.apply(new TopicEvent.TopicMemberRoleUpdatedEvent(
@@ -315,8 +300,10 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     @CommandHandler
     public void handle(TopicCommand.RemoveTopicMemberCommand command) {
         requireManager(command.requester());
-        requireNotCreator(command.requester(), command.memberId());
-        if (!members.containsKey(command.memberId())) {
+        if (team.isCreator(command.memberId())) {
+            throw notOwner(topicId, command.requester());
+        }
+        if (!team.includes(command.memberId())) {
             return;
         }
         AggregateLifecycle.apply(new TopicEvent.TopicMemberRemovedEvent(
@@ -329,30 +316,25 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
     @EventSourcingHandler
     void on(TopicEvent.TopicCreatedEvent event) {
         topicId = event.topicId();
-        creatorId = event.creatorId();
-        names.putAll(event.names());
-        descriptions.putAll(event.descriptions());
+        names = event.names();
+        descriptions = event.descriptions();
         category = event.category();
         imageUrl = event.imageUrl();
         pictogramUrl = event.pictogramUrl();
-        titles.putAll(event.titles());
+        titles = event.titles();
         official = event.official();
         status = TopicStatus.DRAFT;
-        members.put(creatorId, new TopicMemberEntity(creatorId, TopicTeamRole.CREATOR));
+        team = TopicTeam.createdBy(event.creatorId());
     }
 
     @EventSourcingHandler
     void on(TopicEvent.TopicNameUpdatedEvent event) {
-        names.put(event.language(), event.name());
+        names = names.with(event.language(), event.name());
     }
 
     @EventSourcingHandler
     void on(TopicEvent.TopicDescriptionUpdatedEvent event) {
-        if (event.description() == null) {
-            descriptions.remove(event.language());
-        } else {
-            descriptions.put(event.language(), event.description());
-        }
+        descriptions = descriptions.with(event.language(), event.description());
     }
 
     @EventSourcingHandler
@@ -377,11 +359,7 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
 
     @EventSourcingHandler
     void on(TopicEvent.TopicTitlesUpdatedEvent event) {
-        if (event.titles().isEmpty()) {
-            titles.remove(event.language());
-        } else {
-            titles.put(event.language(), event.titles());
-        }
+        titles = titles.with(event.language(), event.titles());
     }
 
     @EventSourcingHandler
@@ -417,179 +395,45 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
 
     @EventSourcingHandler
     void on(TopicEvent.TopicMemberAddedEvent event) {
-        members.put(event.memberId(), new TopicMemberEntity(event.memberId(), event.role()));
+        team = team.with(event.memberId(), event.role());
     }
 
     @EventSourcingHandler
     void on(TopicEvent.TopicMemberRoleUpdatedEvent event) {
-        members.get(event.memberId()).updateRole(event.role());
+        team = team.with(event.memberId(), event.role());
     }
 
     @EventSourcingHandler
     void on(TopicEvent.TopicMemberRemovedEvent event) {
-        members.remove(event.memberId());
+        team = team.without(event.memberId());
     }
 
     private TopicPermissions requireManager(Requester requester) {
-        TopicPermissions permissions = requester.permissions(roleOf(requester.playerId()));
+        TopicPermissions permissions = requester.permissions(team.roleOf(requester.playerId()));
         if (!permissions.canManage()) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
+            throw notOwner(topicId, requester);
         }
         return permissions;
     }
 
-    private void requireMembersAddable(TopicPermissions permissions) {
-        if (!permissions.canAddMembers()) {
-            throw new TopicProblems.TopicPremiumRequiredProblem(topicId.value());
-        }
-    }
-
-    private void requireCreator(Requester requester) {
-        if (!requester.staff() && !creatorId.equals(requester.playerId())) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
-        }
-    }
-
-    private void requireNotCreator(Requester requester, PlayerIdentifier memberId) {
-        if (creatorId.equals(memberId)) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
-        }
-    }
-
-    /** Le rôle donné n'est jamais celui de créateur, jamais au créateur ; un administrateur doit être Premium. */
-    private void requireAssignableRole(Requester requester, PlayerIdentifier memberId, TopicTeamRole role,
-                                       boolean memberPremium) {
-        requireNotCreator(requester, memberId);
-        if (role == null || role == TopicTeamRole.CREATOR) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
-        }
-        if (role == TopicTeamRole.ADMIN && !memberPremium) {
-            throw new TopicProblems.TopicPremiumRequiredProblem(topicId.value());
-        }
-    }
-
-    private TopicMemberEntity requireMember(PlayerIdentifier memberId) {
-        TopicMemberEntity member = members.get(memberId);
-        if (member == null) {
-            throw new TopicProblems.TopicMemberNotFoundProblem(topicId.value(), memberId.value());
-        }
-        return member;
-    }
-
-    private void requireDraft() {
-        if (status != TopicStatus.DRAFT) {
-            throw new TopicProblems.TopicNotInDraftProblem(topicId.value());
-        }
-    }
-
-    private void requireOpen() {
-        if (closed) {
-            throw new TopicProblems.TopicClosedProblem(topicId.value());
-        }
-    }
-
-    private void requirePlayable(int playableQuestions) {
-        if (playableQuestions < MIN_QUESTIONS_TO_PUBLISH) {
-            throw new QuestionProblems.NotEnoughApprovedQuestionsProblem(
-                    topicId.value(),
-                    playableQuestions,
-                    MIN_QUESTIONS_TO_PUBLISH);
-        }
-    }
-
-    private @Nullable TopicTeamRole roleOf(PlayerIdentifier playerId) {
-        TopicMemberEntity member = members.get(playerId);
-        if (member == null) {
-            return null;
-        }
-        return member.role();
-    }
-
-    private static void requireStaff(TopicIdentifier topicId, Requester requester) {
+    private void requireStaff(Requester requester) {
         if (!requester.staff()) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
+            throw notOwner(topicId, requester);
         }
     }
 
-    private static Map<Language, String> requireNames(TopicIdentifier topicId, Map<Language, String> names) {
-        if (names == null || !names.containsKey(Language.FR)) {
-            throw new TopicProblems.TopicNameEmptyProblem(topicId.value());
+    /** Le rôle se donne selon les règles de l'équipe ; un rôle Premium demande un membre Premium. */
+    private void requireAssignable(Requester requester, PlayerIdentifier memberId, TopicTeamRole role,
+                                   boolean memberPremium) {
+        if (!team.assignable(memberId, role)) {
+            throw notOwner(topicId, requester);
         }
-        Map<Language, String> clean = new EnumMap<>(Language.class);
-        for (Map.Entry<Language, String> entry : names.entrySet()) {
-            clean.put(entry.getKey(), requireName(topicId, entry.getValue()));
-        }
-        return clean;
-    }
-
-    private static String requireName(TopicIdentifier topicId, String name) {
-        if (name == null || name.isBlank()) {
-            throw new TopicProblems.TopicNameEmptyProblem(topicId.value());
-        }
-        String value = name.trim();
-        if (value.length() > MAX_NAME_LENGTH) {
-            throw new TopicProblems.TopicNameTooLongProblem(topicId.value(), MAX_NAME_LENGTH);
-        }
-        return value;
-    }
-
-    private static Map<Language, String> requireDescriptions(TopicIdentifier topicId,
-                                                             Map<Language, String> descriptions) {
-        Map<Language, String> clean = new EnumMap<>(Language.class);
-        if (descriptions == null) {
-            return clean;
-        }
-        for (Map.Entry<Language, String> entry : descriptions.entrySet()) {
-            String description = requireDescription(topicId, entry.getValue());
-            if (description != null) {
-                clean.put(entry.getKey(), description);
-            }
-        }
-        return clean;
-    }
-
-    /** Une description vide s'efface ({@code null}). */
-    private static @Nullable String requireDescription(TopicIdentifier topicId, @Nullable String description) {
-        if (description == null || description.isBlank()) {
-            return null;
-        }
-        String value = description.trim();
-        if (value.length() > MAX_DESCRIPTION_LENGTH) {
-            throw new TopicProblems.TopicDescriptionTooLongProblem(topicId.value(), MAX_DESCRIPTION_LENGTH);
-        }
-        return value;
-    }
-
-    private static void requireCategory(TopicIdentifier topicId, TopicCategory category) {
-        if (category == null) {
-            throw new TopicProblems.TopicCategoryEmptyProblem(topicId.value());
+        if (role.requiresPremium() && !memberPremium) {
+            throw new TopicProblems.TopicPremiumRequiredProblem(topicId.value());
         }
     }
 
-    /** Une URL vide s'efface ({@code null}). */
-    private static @Nullable String requireUrl(@Nullable String url, int maxLength,
-                                               Supplier<RuntimeException> tooLong) {
-        if (url == null || url.isBlank()) {
-            return null;
-        }
-        if (url.length() > maxLength) {
-            throw tooLong.get();
-        }
-        return url;
-    }
-
-    private static Map<Language, Map<String, String>> requireTitles(TopicIdentifier topicId,
-                                                                   Map<Language, Map<String, String>> titles) {
-        Map<Language, Map<String, String>> clean = new LinkedHashMap<>();
-        if (titles == null) {
-            return clean;
-        }
-        for (Map.Entry<Language, Map<String, String>> entry : titles.entrySet()) {
-            Map<String, String> labels = TopicTitles.normalize(topicId, entry.getValue());
-            if (!labels.isEmpty()) {
-                clean.put(entry.getKey(), labels);
-            }
-        }
-        return clean;
+    private static TopicProblems.TopicNotOwnerProblem notOwner(TopicIdentifier topicId, Requester requester) {
+        return new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
     }
 }

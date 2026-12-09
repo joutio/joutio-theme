@@ -17,10 +17,10 @@ aucun événement quand rien ne change. Les compteurs sont des projections.
   `Requester.permissions(role)` → `TopicPermissions` : gestionnaire = créateur, ou admin Premium ; ajouter un membre
   demande en plus le Premium du gestionnaire, et un `ADMIN` doit être Premium (`memberPremium`).
   `Requester.staff` (console) et `Requester.system()` (seed, politiques, suppression de compte) ont tous les droits.
-  - `TopicAggregate` connaît son équipe (`TopicMemberEntity`).
+  - `TopicAggregate` connaît son équipe : value object `TopicTeam` (un seul `CREATOR`, `roleOf`, `assignable`).
   - `QuestionAggregate` et `QuestionReportThreadAggregate` reçoivent le rôle du demandeur en argument :
     `QuestionCommandHandler` (application) charge l'agrégat par le `Repository` Axon, lit le rôle dans le read model
-    `Topic` (`roleOf`), puis appelle la méthode de l'agrégat. Axon n'accepte qu'un handler par commande : ces
+    `Topic` (`team().roleOf`), puis appelle la méthode de l'agrégat. Axon n'accepte qu'un handler par commande : ces
     commandes n'ont pas de `@CommandHandler` dans l'agrégat.
 - **`TopicAggregate`** : noms et descriptions par langue, univers parmi 17 `TopicCategory`, vignette, bannière,
   pictogramme, titres par langue et par palier, badge Officiel, `DRAFT|PUBLISHED`, fermeture, équipe.
@@ -34,7 +34,8 @@ aucun événement quand rien ne change. Les compteurs sont des projections.
     `TopicReopenedEvent`, `TopicDeletedEvent`, `TopicMember{Added,RoleUpdated,Removed}Event`.
   - Équipe : `CREATOR` (protégé), `ADMIN`, `WRITER`.
   - **Publication** : créateur ou admin, **7 questions approuvées dans une même langue**. `TopicCommandHandler`
-    (application) les compte (`PlayableQuestions`) et les donne à `publish`/`unpublish`. Un total toutes langues
+    (application) les compte (`PlayableQuestionsCounter` → value object `PlayableQuestions`, `MINIMUM` = 7) et les donne
+    à `publish`/`unpublish`. Un total toutes langues
     publierait un sujet injouable.
   - `TopicAvailabilityPolicy` dépublie sous ce seuil (`NOT_ENOUGH_QUESTIONS`). Un brouillon bloque les nouveaux
     départs (bot, défi, salon, appariement) ; les parties créées continuent.
@@ -61,7 +62,18 @@ aucun événement quand rien ne change. Les compteurs sont des projections.
   - **3** signaleurs distincts, ouverts ou clos sans modification, sur `P7D` ;
   - fenêtre comptée depuis `max(reportedAt - window, reinstatedAt, restoredAt)` ;
   - réglages `joutio.question-report.auto-suspension.*`.
-- Constantes dans `TopicRules` (nom ≤ 255, description ≤ 500, URL ≤ 1024, titre ≤ 40) et `QuestionRules`.
+- **Value objects** (`domain/model`), chacun validé à sa construction ; l'agrégat ne vérifie que droits et
+  transitions :
+  - sujet : `TopicName` ≤ 255 et `TopicNames` (français obligatoire), `TopicDescription` ≤ 500 et
+    `TopicDescriptions`, `TopicTitle` ≤ 40, `TopicTierTitles` (par `TopicTitleTier`) et `TopicTitles` (par langue),
+    `TopicTeam`, `MediaUrl` ≤ 1024 (vignette, bannière, pictogramme, image de question) ;
+  - question : `QuestionText` ≤ 255, `QuestionAnswers` (4, non vides), `ImageAlt` ≤ 125, `QuestionContent`,
+    `QuestionContents` (au moins une langue) ;
+  - modération et signalements : `ModerationNote` ≤ 500 (motifs, notes), `ReportComment` ≤ 500,
+    `QuestionReportReasons` (au moins une), `QuestionReportSnapshot` ; `SearchText` normalise la recherche ;
+  - un problème de validation ne porte pas d'identifiant d'agrégat (`urn:joutio:topic:nameEmpty`,
+    `urn:joutio:media:urlTooLong`, `urn:joutio:moderation:noteTooLong`…).
+- Constantes : `TopicRules.TRENDING_WINDOW`, `QuestionRules` (difficulté), `QuestionReportRules` (fenêtre).
 - **Difficulté** : `QuestionDifficultyProjection` compte les réponses **humaines** (`QuestionAnsweredEvent` de game ;
   un timeout compte comme une erreur), une fois par partie, manche et joueur. Seuils 80/60/40 %, à partir de
   10 réponses (`QuestionRules.difficultyFor`), puis `UpdateQuestionDifficultyCommand`.
@@ -73,7 +85,7 @@ séquence de son agrégat, ou version de la ligne pour un compteur), `null` s'il
 ensuite chaque fait en `EventEnvelope`.
 
 - **Ressources** :
-  - `GetTopicQuery` → `Topic` (détails, statut, fermeture et motif, équipe `members: [TopicMember]`), puis
+  - `GetTopicQuery` → `Topic` (détails, statut, fermeture et motif, équipe `team: TopicTeam`, sérialisée en `{ joueur: rôle }`), puis
     `TopicEvent` (suppression comprise) ;
   - `GetTopicPopularityQuery` → `TopicPopularity { followers, games, approvedQuestions, freshAt }`, puis
     `TopicPopularityUpdatedEvent` ;
@@ -121,7 +133,8 @@ ensuite chaque fait en `EventEnvelope`.
   pour « En ce moment »), questions par statut, signalements ouverts. `freshAt` avance à la publication et quand le
   nombre de questions approuvées change. Une ligne inchangée n'est ni écrite ni émise.
 - Tables `*JpaEntity` à requêtes dérivées seulement (`DerivedQueriesTest`) ; valeurs par langue, contenus,
-  raisons et snapshot en `jsonb` ; `search_text` normalisé pour la recherche. Vues `topic_card` et `question_editor`
+  raisons et snapshot en `jsonb`, par des records de stockage (`QuestionContentJson`, `QuestionReportSnapshotJson`)
+  et les conversions `*Mapping` des adaptateurs, jamais les value objects tels quels ; `search_text` normalisé pour la recherche. Vues `topic_card` et `question_editor`
   (migration `V3`), lues par `JpaSearchAdapter`. Tirage, couverture et questions jouables comptés en mémoire.
 - **Suppression de compte** (`AccountDeletionHandler`, groupe `account-deletion-theme`, par les ports) : ses sujets et
   leurs questions, ses questions ailleurs, ses signalements et ses suivis sont effacés, puis leurs agrégats dans l'event

@@ -1,12 +1,13 @@
 package com.joutio.theme.domain.query;
 
-import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.event.QuestionEvent;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.MediaUrl;
+import com.joutio.theme.domain.model.ModerationNote;
 import com.joutio.theme.domain.model.QuestionChoice;
-import com.joutio.theme.domain.model.QuestionContent;
+import com.joutio.theme.domain.model.QuestionContents;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
@@ -15,8 +16,6 @@ import org.jmolecules.architecture.cqrs.QueryModel;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
-import java.util.EnumMap;
-import java.util.Map;
 
 /**
  * Une question, tenue par {@code QuestionProjection} depuis ses {@link QuestionEvent} ({@link #apply}). Un contenu par
@@ -29,8 +28,8 @@ import java.util.Map;
 public record Question(
         QuestionIdentifier questionId,
         TopicIdentifier topicId,
-        Map<Language, QuestionContent> contents,
-        @Nullable String imageUrl,
+        QuestionContents contents,
+        @Nullable MediaUrl imageUrl,
         QuestionChoice correctAnswer,
         QuestionStatus status,
         @Nullable QuestionDifficulty difficulty,
@@ -38,22 +37,18 @@ public record Question(
         PlayerIdentifier updatedBy,
         Instant createdAt,
         Instant updatedAt,
-        @Nullable String rejectionReason,
+        @Nullable ModerationNote rejectionReason,
         @Nullable QuestionSuspensionReason suspensionReason,
-        @Nullable String suspensionNote,
+        @Nullable ModerationNote suspensionNote,
         @Nullable Instant suspendedAt,
         @Nullable PlayerIdentifier suspendedBy,
         @Nullable Instant reinstatedAt,
-        @Nullable String archiveNote,
+        @Nullable ModerationNote archiveNote,
         @Nullable Instant archivedAt,
         @Nullable PlayerIdentifier archivedBy,
         @Nullable Instant restoredAt,
         long version
 ) {
-
-    public Question {
-        contents = contents == null ? Map.of() : Map.copyOf(contents);
-    }
 
     /** La question à sa création, en attente. */
     public static Question created(QuestionEvent.QuestionCreatedEvent event, long version) {
@@ -78,7 +73,7 @@ public record Question(
         return switch (event) {
             case QuestionEvent.QuestionCreatedEvent created -> created(created, version);
             case QuestionEvent.QuestionContentUpdatedEvent updated -> next
-                    .contents(withContent(updated.content()))
+                    .contents(contents.with(updated.content()))
                     .updatedBy(updated.updatedBy())
                     .updatedAt(updated.updatedAt())
                     .build();
@@ -154,12 +149,5 @@ public record Question(
 
     public boolean archived() {
         return status == QuestionStatus.ARCHIVED;
-    }
-
-    private Map<Language, QuestionContent> withContent(QuestionContent content) {
-        Map<Language, QuestionContent> next = new EnumMap<>(Language.class);
-        next.putAll(contents);
-        next.put(content.language(), content);
-        return next;
     }
 }

@@ -2,7 +2,7 @@ package com.joutio.theme.application.handler.event;
 
 import com.joutio.axon.autoconfigure.erasure.AxonEventStoreErasureService;
 import com.joutio.identity.domain.event.UserEvent.UserAccountDeletedEvent;
-import com.joutio.theme.application.service.PlayableQuestions;
+import com.joutio.theme.application.service.PlayableQuestionsCounter;
 import com.joutio.theme.application.service.QuestionReportCounts;
 import com.joutio.theme.application.service.TopicCounts;
 import com.joutio.theme.domain.command.TopicCommand;
@@ -10,7 +10,6 @@ import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.Requester;
-import com.joutio.theme.domain.model.TopicRules;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicUnpublishReason;
 import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
@@ -49,7 +48,7 @@ public class AccountDeletionHandler {
     private final TopicFollowerRepositoryPort followers;
     private final QuestionReportCounts reportCounts;
     private final TopicCounts counts;
-    private final PlayableQuestions playableQuestions;
+    private final PlayableQuestionsCounter playableQuestions;
     private final CommandGateway commands;
     private final AxonEventStoreErasureService eventStore;
 
@@ -59,7 +58,7 @@ public class AccountDeletionHandler {
                                   TopicFollowerRepositoryPort followers,
                                   QuestionReportCounts reportCounts,
                                   TopicCounts counts,
-                                  PlayableQuestions playableQuestions,
+                                  PlayableQuestionsCounter playableQuestions,
                                   CommandGateway commands,
                                   AxonEventStoreErasureService eventStore) {
         this.topics = topics;
@@ -138,7 +137,7 @@ public class AccountDeletionHandler {
         boolean published = topics.findById(topicId)
                 .map(topic -> topic.status() == TopicStatus.PUBLISHED)
                 .orElse(false);
-        if (published && playableQuestions.count(topicId) < TopicRules.MIN_QUESTIONS_TO_PUBLISH) {
+        if (published && !playableQuestions.count(topicId).enough()) {
             commands.send(new TopicCommand.UnpublishTopicCommand(
                     topicId,
                     Requester.system(),

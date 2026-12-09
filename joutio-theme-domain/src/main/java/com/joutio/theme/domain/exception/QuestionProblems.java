@@ -1,17 +1,14 @@
 package com.joutio.theme.domain.exception;
 
+import com.joutio.microservice.core.domain.exception.BaseProblem;
 import com.joutio.microservice.core.domain.exception.ProblemCategory;
-import com.joutio.microservice.core.domain.model.i18n.Language;
 
 import java.util.Map;
 
-/**
- * Exceptions spécifiques au domaine Question
- */
+/** Les problèmes d'une question : ceux de son état portent son identifiant, ceux d'une valeur invalide non. */
 public final class QuestionProblems {
 
     private QuestionProblems() {
-        // Classe utilitaire
     }
 
     public static class QuestionNotFoundProblem extends QuestionProblem {
@@ -20,47 +17,6 @@ public final class QuestionProblems {
                     ProblemCategory.BUSINESS_RESOURCE_MISSING,
                     "Question not found",
                     "The question " + questionId + " was not found", null);
-        }
-    }
-
-    public static class QuestionTextEmptyProblem extends QuestionProblem {
-        public QuestionTextEmptyProblem(String questionId) {
-            super(questionId, "urn:joutio:question:textEmpty",
-                    "Question text cannot be empty",
-                    "The question text must not be empty");
-        }
-    }
-
-    public static class QuestionAnswersInvalidProblem extends QuestionProblem {
-        public QuestionAnswersInvalidProblem(String questionId) {
-            super(questionId, "urn:joutio:question:answersInvalid",
-                    "Invalid answers",
-                    "A question must have exactly 4 answers (A, B, C, D)");
-        }
-    }
-
-    public static class QuestionCorrectAnswerMissingProblem extends QuestionProblem {
-        public QuestionCorrectAnswerMissingProblem(String questionId) {
-            super(questionId, "urn:joutio:question:correctAnswerMissing",
-                    "Correct answer missing",
-                    "The correct answer must be provided and match one of the choices");
-        }
-    }
-
-    public static class QuestionContentsEmptyProblem extends QuestionProblem {
-        public QuestionContentsEmptyProblem(String questionId) {
-            super(questionId, "urn:joutio:question:contentsEmpty",
-                    "Question contents are required",
-                    "A question must have at least one localized content");
-        }
-    }
-
-    public static class QuestionContentLanguageMismatchProblem extends QuestionProblem {
-        public QuestionContentLanguageMismatchProblem(String questionId, Language key, Language contentLanguage) {
-            super(questionId, "urn:joutio:question:languageMismatch",
-                    "Content language mismatch",
-                    "The content language must match its map key",
-                    Map.of("key", String.valueOf(key), "contentLanguage", String.valueOf(contentLanguage)));
         }
     }
 
@@ -80,49 +36,73 @@ public final class QuestionProblems {
         }
     }
 
-    public static class NotEnoughApprovedQuestionsProblem extends QuestionProblem {
+    public static class NotEnoughApprovedQuestionsProblem extends TopicProblem {
         public NotEnoughApprovedQuestionsProblem(String topicId, int current, int required) {
             super(topicId, "urn:joutio:question:notEnough",
                     "Not enough approved questions",
-                    "Topic requires at least " + required + " approved questions in a same language to be published, but its best language has only " + current,
+                    "Topic requires at least " + required + " approved questions in a same language to be published,"
+                            + " but its best language has only " + current,
                     Map.of("current", current, "required", required));
         }
     }
 
-    public static class QuestionTextTooLongProblem extends QuestionProblem {
-        public QuestionTextTooLongProblem(String questionId, int maxLength) {
-            super(questionId, "urn:joutio:question:textTooLong",
+    public static class QuestionContentsEmptyProblem extends BaseProblem {
+        public QuestionContentsEmptyProblem() {
+            super("urn:joutio:question:contentsEmpty",
+                    ProblemCategory.VALIDATION,
+                    "Question contents are required",
+                    "A question must have at least one localized content",
+                    Map.of());
+        }
+    }
+
+    public static class QuestionTextEmptyProblem extends BaseProblem {
+        public QuestionTextEmptyProblem() {
+            super("urn:joutio:question:textEmpty",
+                    ProblemCategory.VALIDATION,
+                    "Question text cannot be empty",
+                    "The question text must not be empty",
+                    Map.of());
+        }
+    }
+
+    public static class QuestionTextTooLongProblem extends BaseProblem {
+        public QuestionTextTooLongProblem(int maxLength) {
+            super("urn:joutio:question:textTooLong",
                     ProblemCategory.VALIDATION,
                     "Question text too long",
-                    "The question text must not exceed " + maxLength + " characters", null);
+                    "The question text must not exceed " + maxLength + " characters",
+                    Map.of());
         }
     }
 
-    public static class QuestionImageUrlTooLongProblem extends QuestionProblem {
-        public QuestionImageUrlTooLongProblem(String questionId, int maxLength) {
-            super(questionId, "urn:joutio:question:imageUrlTooLong",
+    public static class QuestionAnswersInvalidProblem extends BaseProblem {
+        public QuestionAnswersInvalidProblem() {
+            super("urn:joutio:question:answersInvalid",
                     ProblemCategory.VALIDATION,
-                    "Question image URL too long",
-                    "The question image URL must not exceed " + maxLength + " characters", null);
+                    "Invalid answers",
+                    "A question must have exactly 4 non-empty answers (A, B, C, D)",
+                    Map.of());
         }
     }
 
-    public static class QuestionImageAltTooLongProblem extends QuestionProblem {
-        public QuestionImageAltTooLongProblem(String questionId, int maxLength) {
-            super(questionId, "urn:joutio:question:imageAltTooLong",
+    public static class QuestionImageAltEmptyProblem extends BaseProblem {
+        public QuestionImageAltEmptyProblem() {
+            super("urn:joutio:question:imageAltEmpty",
+                    ProblemCategory.VALIDATION,
+                    "Question image description cannot be empty",
+                    "An empty image description is removed, not kept",
+                    Map.of());
+        }
+    }
+
+    public static class QuestionImageAltTooLongProblem extends BaseProblem {
+        public QuestionImageAltTooLongProblem(int maxLength) {
+            super("urn:joutio:question:imageAltTooLong",
                     ProblemCategory.VALIDATION,
                     "Question image description too long",
-                    "The question image description must not exceed " + maxLength + " characters", null);
-        }
-    }
-
-    public static class QuestionNoteTooLongProblem extends QuestionProblem {
-        public QuestionNoteTooLongProblem(String questionId, int maxLength) {
-            super(questionId, "urn:joutio:question:noteTooLong",
-                    ProblemCategory.VALIDATION,
-                    "Question moderation note too long",
-                    "The moderation note must not exceed " + maxLength + " characters", null);
+                    "The question image description must not exceed " + maxLength + " characters",
+                    Map.of());
         }
     }
 }
-

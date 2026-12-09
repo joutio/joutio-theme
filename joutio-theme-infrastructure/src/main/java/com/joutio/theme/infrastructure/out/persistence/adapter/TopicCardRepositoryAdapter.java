@@ -89,18 +89,18 @@ public class TopicCardRepositoryAdapter implements TopicCardRepositoryPort {
     private static TopicCard toCard(TopicCardJpaEntity card) {
         return new TopicCard(
                 new TopicIdentifier(card.getTopicId()),
-                LanguageMaps.byLanguage(card.getNames()),
-                LanguageMaps.byLanguage(card.getDescriptions()),
+                TopicValueMapping.toNames(card.getNames()),
+                TopicValueMapping.toDescriptions(card.getDescriptions()),
                 TopicCategory.valueOf(card.getCategory()),
-                card.getImageUrl(),
-                card.getBannerUrl(),
-                card.getPictogramUrl(),
+                MediaUrlMapping.toMediaUrl(card.getImageUrl()),
+                MediaUrlMapping.toMediaUrl(card.getBannerUrl()),
+                MediaUrlMapping.toMediaUrl(card.getPictogramUrl()),
                 card.getFollowers(),
                 card.getGames(),
                 card.getApprovedQuestions(),
                 TopicStatus.valueOf(card.getStatus()),
                 card.isOfficial(),
                 new PlayerIdentifier(card.getCreatorId()),
-                LanguageMaps.byLanguage(card.getTitles()));
+                TopicValueMapping.toTitles(card.getTitles()));
     }
 }

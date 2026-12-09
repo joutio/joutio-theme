@@ -10,6 +10,7 @@ import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionAutoSuspension;
 import com.joutio.theme.domain.model.QuestionReportReason;
+import com.joutio.theme.domain.model.QuestionReportReasons;
 import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
@@ -108,7 +109,7 @@ class QuestionReportSuspensionPolicyTest {
                 new PlayerIdentifier("creator"),
                 new PlayerIdentifier(reporter),
                 null,
-                Set.of(QuestionReportReason.ANSWERS),
+                new QuestionReportReasons(Set.of(QuestionReportReason.ANSWERS)),
                 null,
                 Language.FR,
                 null,

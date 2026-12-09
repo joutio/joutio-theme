@@ -6,13 +6,15 @@ import com.joutio.theme.domain.port.out.QuestionReportCountRepositoryPort;
 import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.query.QuestionReport;
 import com.joutio.theme.domain.query.QuestionReportCount;
-import org.springframework.stereotype.Service;
+import org.jmolecules.ddd.annotation.Service;
+import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.List;
 
 /** Les signalements d'une question, recomptés depuis {@code question_report}. */
 @Service
+@Component
 public class QuestionReportCounts {
 
     private final QuestionReportRepositoryPort reports;

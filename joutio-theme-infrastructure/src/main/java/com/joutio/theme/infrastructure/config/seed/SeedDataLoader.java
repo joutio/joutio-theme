@@ -1,15 +1,24 @@
 package com.joutio.theme.infrastructure.config.seed;
 
-import com.joutio.theme.domain.exception.TopicProblems;
-import com.joutio.theme.domain.identifier.TopicIdentifier;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import com.joutio.microservice.core.domain.exception.BaseProblem;
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.model.MediaUrl;
+import com.joutio.theme.domain.model.PlayableQuestions;
+import com.joutio.theme.domain.model.QuestionAnswers;
 import com.joutio.theme.domain.model.QuestionChoice;
 import com.joutio.theme.domain.model.QuestionContent;
+import com.joutio.theme.domain.model.QuestionContents;
 import com.joutio.theme.domain.model.QuestionDifficulty;
+import com.joutio.theme.domain.model.QuestionText;
 import com.joutio.theme.domain.model.TopicCategory;
+import com.joutio.theme.domain.model.TopicDescription;
+import com.joutio.theme.domain.model.TopicName;
+import com.joutio.theme.domain.model.TopicNames;
+import com.joutio.theme.domain.model.TopicTierTitles;
+import com.joutio.theme.domain.model.TopicTitle;
+import com.joutio.theme.domain.model.TopicTitleTier;
 import com.joutio.theme.domain.model.TopicTitles;
 import com.joutio.theme.infrastructure.properties.AppProperties;
 import org.slf4j.Logger;
@@ -24,7 +33,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -34,9 +42,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-
-import static com.joutio.theme.domain.model.TopicRules.MAX_NAME_LENGTH;
-import static com.joutio.theme.domain.model.TopicRules.MIN_QUESTIONS_TO_PUBLISH;
+import java.util.function.Supplier;
 
 /**
  * Charge les fichiers de seed YAML des thèmes ({@code app.seed-data.location}).
@@ -53,10 +59,6 @@ import static com.joutio.theme.domain.model.TopicRules.MIN_QUESTIONS_TO_PUBLISH;
 public class SeedDataLoader {
 
     private static final Logger logger = LoggerFactory.getLogger(SeedDataLoader.class);
-
-    private static final int MAX_DESCRIPTION_LENGTH = 500;
-    private static final int MAX_QUESTION_TEXT_LENGTH = 255;
-    private static final int MAX_IMAGE_URL_LENGTH = 1024;
 
     private final ResourcePatternResolver resourcePatternResolver;
     private final ObjectMapper yamlMapper;
@@ -128,22 +130,22 @@ public class SeedDataLoader {
 
         RawSeedTopic rawTopic = file.topic();
         String topicId = requireNonBlank(rawTopic.id(), "topic.id");
-        Map<Language, String> names = validateNames(rawTopic.names());
-        String description = rawTopic.description();
-        if (description != null && description.length() > MAX_DESCRIPTION_LENGTH) {
-            throw new SeedDataValidationException("topic.description exceeds " + MAX_DESCRIPTION_LENGTH + " characters");
+        TopicNames names = validateNames(rawTopic.names());
+        TopicDescription description = null;
+        if (rawTopic.description() != null) {
+            description = valid("topic.description", () -> new TopicDescription(rawTopic.description()));
         }
         TopicCategory category = parseCategory(rawTopic.category());
-        String topicImageUrl = validateImageUrl(rawTopic.imageUrl(), "topic.imageUrl");
-        String topicPictogramUrl = validateImageUrl(rawTopic.pictogramUrl(), "topic.pictogramUrl");
+        MediaUrl topicImageUrl = validateImageUrl(rawTopic.imageUrl(), "topic.imageUrl");
+        MediaUrl topicPictogramUrl = validateImageUrl(rawTopic.pictogramUrl(), "topic.pictogramUrl");
 
         List<RawSeedQuestion> rawQuestions = file.questions();
         if (rawQuestions == null || rawQuestions.isEmpty()) {
             throw new SeedDataValidationException("missing 'questions' section");
         }
-        if (rawQuestions.size() < MIN_QUESTIONS_TO_PUBLISH) {
+        if (!new PlayableQuestions(rawQuestions.size()).enough()) {
             throw new SeedDataValidationException(
-                    "at least " + MIN_QUESTIONS_TO_PUBLISH + " questions are required to publish a topic");
+                    "at least " + PlayableQuestions.MINIMUM + " questions are required to publish a topic");
         }
 
         List<QuestionSeedDefinition> questions = new ArrayList<>(rawQuestions.size());
@@ -154,23 +156,16 @@ public class SeedDataLoader {
                 throw new SeedDataValidationException("questions[" + i + "] is empty");
             }
             String context = "questions[" + i + "]";
-            String text = requireNonBlank(raw.text(), context + ".text");
-            if (text.length() > MAX_QUESTION_TEXT_LENGTH) {
-                throw new SeedDataValidationException(context + ".text exceeds " + MAX_QUESTION_TEXT_LENGTH + " characters");
-            }
-
-            Map<QuestionChoice, String> answers = validateAnswers(raw.answers(), context);
+            QuestionContent french = validateContent(Language.FR, raw.text(), raw.answers(), context);
             QuestionChoice correctAnswer = parseChoice(raw.correctAnswer(), context + ".correctAnswer");
-            if (!answers.containsKey(correctAnswer)) {
-                throw new SeedDataValidationException(context + ".correctAnswer must match one of the answers");
-            }
             QuestionDifficulty difficulty = parseDifficulty(raw.difficulty(), context + ".difficulty");
 
-            Map<Language, QuestionContent> contents = new EnumMap<>(Language.class);
-            contents.put(Language.FR, new QuestionContent(Language.FR, text, answers, null));
-            contents.putAll(validateTranslations(raw.translations(), context));
+            List<QuestionContent> contents = new ArrayList<>();
+            contents.add(french);
+            contents.addAll(validateTranslations(raw.translations(), context));
 
-            String imageUrl = validateImageUrl(raw.imageUrl(), context + ".imageUrl");
+            MediaUrl imageUrl = validateImageUrl(raw.imageUrl(), context + ".imageUrl");
+            String text = french.text().value();
             QuestionIdentity identity = new QuestionIdentity(text, QuestionIdentity.imageKey(imageUrl));
             Integer firstIndex = seenQuestions.putIfAbsent(identity, i);
             if (firstIndex != null) {
@@ -178,53 +173,42 @@ public class SeedDataLoader {
                         context + ".text/.imageUrl is duplicated (same text and imageUrl as questions[" + firstIndex + "]): " + text);
             }
 
-            questions.add(new QuestionSeedDefinition(contents, correctAnswer, imageUrl, difficulty));
+            questions.add(new QuestionSeedDefinition(QuestionContents.of(contents), correctAnswer, imageUrl, difficulty));
         }
 
         return new TopicSeedDefinition(topicId, names, description, category, topicImageUrl, topicPictogramUrl,
-                validateTitles(topicId, rawTopic.titles()), List.copyOf(questions));
+                validateTitles(rawTopic.titles()), List.copyOf(questions));
     }
 
     /**
-     * Valide les titres personnalisés du seed ({@code topic.titles.<langue>.<TIER>} : paliers
-     * connus, libellés non vides et bornés) ; {@code null} si absents (repli client).
+     * Valide les titres personnalisés du seed ({@code topic.titles.<langue>.<TIER>} : paliers connus, libellés non
+     * vides et bornés) ; aucun titre si absents (repli client).
      */
-    private Map<Language, Map<String, String>> validateTitles(String topicId, Map<String, Map<String, String>> raw) {
-        if (raw == null || raw.isEmpty()) {
-            return null;
+    private TopicTitles validateTitles(Map<String, Map<String, String>> raw) {
+        if (raw == null) {
+            return TopicTitles.NONE;
         }
-        TopicIdentifier topic = new TopicIdentifier(topicId);
-        Map<Language, Map<String, String>> byLanguage = new EnumMap<>(Language.class);
+        Map<Language, TopicTierTitles> byLanguage = new EnumMap<>(Language.class);
         for (Map.Entry<String, Map<String, String>> entry : raw.entrySet()) {
-            Language language;
-            try {
-                language = Language.fromCode(entry.getKey());
-            } catch (RuntimeException error) {
-                throw new SeedDataValidationException("topic.titles: unknown language '" + entry.getKey() + "'");
+            String context = "topic.titles." + entry.getKey();
+            Language language = parseLanguage(entry.getKey(), context);
+            Map<TopicTitleTier, TopicTitle> titles = new EnumMap<>(TopicTitleTier.class);
+            for (Map.Entry<String, String> title : entry.getValue().entrySet()) {
+                String titleContext = context + "." + title.getKey();
+                TopicTitleTier tier = parseTier(title.getKey(), titleContext);
+                titles.put(tier, valid(titleContext, () -> new TopicTitle(title.getValue())));
             }
-            Map<String, String> titles;
-            try {
-                titles = TopicTitles.normalize(topic, entry.getValue());
-            } catch (TopicProblems.InvalidTopicTitlesProblem error) {
-                throw new SeedDataValidationException("topic.titles: " + error.getDetail());
-            }
-            if (!titles.isEmpty()) {
-                byLanguage.put(language, titles);
-            }
+            byLanguage.put(language, new TopicTierTitles(titles));
         }
-        if (byLanguage.isEmpty()) {
-            return null;
-        }
-        return byLanguage;
+        return new TopicTitles(byLanguage);
     }
 
-    private Map<Language, QuestionContent> validateTranslations(Map<String, RawSeedTranslation> rawTranslations,
-                                                                String context) {
-        if (rawTranslations == null || rawTranslations.isEmpty()) {
-            return Map.of();
+    private List<QuestionContent> validateTranslations(Map<String, RawSeedTranslation> rawTranslations,
+                                                       String context) {
+        if (rawTranslations == null) {
+            return List.of();
         }
-
-        Map<Language, QuestionContent> translations = new EnumMap<>(Language.class);
+        List<QuestionContent> translations = new ArrayList<>();
         for (Map.Entry<String, RawSeedTranslation> entry : rawTranslations.entrySet()) {
             String translationContext = context + ".translations." + entry.getKey();
             Language language = parseLanguage(entry.getKey(), translationContext);
@@ -236,16 +220,27 @@ public class SeedDataLoader {
             if (raw == null) {
                 throw new SeedDataValidationException(translationContext + " is empty");
             }
-
-            String text = requireNonBlank(raw.text(), translationContext + ".text");
-            if (text.length() > MAX_QUESTION_TEXT_LENGTH) {
-                throw new SeedDataValidationException(
-                        translationContext + ".text exceeds " + MAX_QUESTION_TEXT_LENGTH + " characters");
-            }
-            translations.put(language,
-                    new QuestionContent(language, text, validateAnswers(raw.answers(), translationContext), null));
+            translations.add(validateContent(language, raw.text(), raw.answers(), translationContext));
         }
         return translations;
+    }
+
+    private QuestionContent validateContent(Language language, String rawText, Map<String, String> rawAnswers,
+                                            String context) {
+        QuestionText text = valid(context + ".text", () -> new QuestionText(rawText));
+        QuestionAnswers answers = validateAnswers(rawAnswers, context + ".answers");
+        return new QuestionContent(language, text, answers, null);
+    }
+
+    private QuestionAnswers validateAnswers(Map<String, String> rawAnswers, String context) {
+        if (rawAnswers == null) {
+            throw new SeedDataValidationException(context + " must define the choices " + List.of(QuestionChoice.values()));
+        }
+        Map<QuestionChoice, String> answers = new EnumMap<>(QuestionChoice.class);
+        for (Map.Entry<String, String> answer : rawAnswers.entrySet()) {
+            answers.put(parseChoice(answer.getKey(), context + "." + answer.getKey()), answer.getValue());
+        }
+        return valid(context, () -> new QuestionAnswers(answers));
     }
 
     private Language parseLanguage(String rawLanguage, String context) {
@@ -258,40 +253,26 @@ public class SeedDataLoader {
         }
     }
 
-    private Map<QuestionChoice, String> validateAnswers(Map<String, String> rawAnswers, String context) {        if (rawAnswers == null || rawAnswers.size() != QuestionChoice.values().length) {
-            throw new SeedDataValidationException(
-                    context + ".answers must define exactly the choices " + List.of(QuestionChoice.values()));
-        }
-
-        Map<QuestionChoice, String> answers = new EnumMap<>(QuestionChoice.class);
-        for (QuestionChoice choice : QuestionChoice.values()) {
-            String value = rawAnswers.get(choice.name());
-            if (value == null || value.isBlank()) {
-                throw new SeedDataValidationException(context + ".answers." + choice.name() + " is required");
-            }
-            answers.put(choice, value);
-        }
-        return Collections.unmodifiableMap(answers);
-    }
-
-    private Map<Language, String> validateNames(Map<String, String> rawNames) {
-        if (rawNames == null || rawNames.isEmpty()) {
+    private TopicNames validateNames(Map<String, String> rawNames) {
+        if (rawNames == null) {
             throw new SeedDataValidationException("topic.names is required (at least fr)");
         }
-        Map<Language, String> names = new EnumMap<>(Language.class);
+        Map<Language, TopicName> names = new EnumMap<>(Language.class);
         for (Map.Entry<String, String> entry : rawNames.entrySet()) {
             String context = "topic.names." + entry.getKey();
             Language language = parseLanguage(entry.getKey(), context);
-            String value = requireNonBlank(entry.getValue(), context);
-            if (value.length() > MAX_NAME_LENGTH) {
-                throw new SeedDataValidationException(context + " exceeds " + MAX_NAME_LENGTH + " characters");
-            }
-            names.put(language, value);
+            names.put(language, valid(context, () -> new TopicName(entry.getValue())));
         }
-        if (!names.containsKey(Language.FR)) {
-            throw new SeedDataValidationException("topic.names must define the French name (fr)");
+        return valid("topic.names (fr is required)", () -> new TopicNames(names));
+    }
+
+    private TopicTitleTier parseTier(String rawTier, String context) {
+        try {
+            return TopicTitleTier.valueOf(rawTier);
+        } catch (IllegalArgumentException e) {
+            throw new SeedDataValidationException(context + " is not a tier (allowed: "
+                    + List.of(TopicTitleTier.values()) + ")", e);
         }
-        return names;
     }
 
     private TopicCategory parseCategory(String rawCategory) {
@@ -336,7 +317,7 @@ public class SeedDataLoader {
      * Les binaires du seed vivent dans {@code joutio-workspace/product/wikipedia} (voir
      * {@code scripts/seed-images.py}).
      */
-    private String validateImageUrl(String rawUrl, String context) {
+    private MediaUrl validateImageUrl(String rawUrl, String context) {
         if (rawUrl == null || rawUrl.isBlank()) {
             return null;
         }
@@ -352,10 +333,17 @@ public class SeedDataLoader {
         } catch (IllegalArgumentException e) {
             throw new SeedDataValidationException(context + " is not a valid URL: " + url, e);
         }
-        if (url.length() > MAX_IMAGE_URL_LENGTH) {
-            throw new SeedDataValidationException(context + " exceeds " + MAX_IMAGE_URL_LENGTH + " characters");
+        String resolved = url;
+        return valid(context, () -> new MediaUrl(resolved));
+    }
+
+    /** Une valeur du domaine ; son refus devient une erreur du fichier, située par son contexte. */
+    private static <T> T valid(String context, Supplier<T> value) {
+        try {
+            return value.get();
+        } catch (BaseProblem problem) {
+            throw new SeedDataValidationException(context + ": " + problem.getDetail(), problem);
         }
-        return url;
     }
 
     private String resolveRelativeImageUrl(String relativePath, String context) {
