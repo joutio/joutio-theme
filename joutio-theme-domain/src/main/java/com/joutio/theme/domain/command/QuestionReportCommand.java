@@ -46,7 +46,7 @@ public sealed interface QuestionReportCommand {
 
     /**
      * Clôt un signalement, la question corrigée (gestionnaire du sujet, ou administrateur de Joutio). Sans effet sur
-     * un signalement déjà clos. Traitée par {@code QuestionCommandHandler}, qui lit le rôle du demandeur.
+     * un signalement déjà clos. Le rôle du demandeur est lu par {@code TopicTeamPort}.
      */
     @Command
     record ResolveQuestionReportCommand(

@@ -22,8 +22,7 @@ import com.joutio.theme.domain.model.TopicTitle;
 import com.joutio.theme.domain.model.TopicTitleTier;
 import com.joutio.theme.domain.model.TopicTitles;
 import com.joutio.theme.domain.model.TopicUnpublishReason;
-import org.axonframework.commandhandling.CommandHandler;
-import org.axonframework.modelling.command.Repository;
+import com.joutio.theme.domain.port.out.PlayableQuestionsPort;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,36 +44,17 @@ class TopicAggregateTest {
 
     private final AggregateTestFixture<TopicAggregate> fixture = new AggregateTestFixture<>(TopicAggregate.class);
 
-    /** Ce que fait {@code TopicCommandHandler} : il compte les questions jouables avant d'appeler l'agrégat. */
-    static final class PlayableQuestionsHandler {
-
-        private final Repository<TopicAggregate> topics;
-        private final PlayableQuestions playable;
-
-        PlayableQuestionsHandler(Repository<TopicAggregate> topics, PlayableQuestions playable) {
-            this.topics = topics;
-            this.playable = playable;
-        }
-
-        @CommandHandler
-        void handle(TopicCommand.PublishTopicCommand command) {
-            topics.load(command.topicId().value()).execute(topic -> topic.publish(command, playable));
-        }
-
-        @CommandHandler
-        void handle(TopicCommand.UnpublishTopicCommand command) {
-            topics.load(command.topicId().value()).execute(topic -> topic.unpublish(command, playable));
-        }
-    }
+    private int playableQuestions;
 
     private void playable(int questions) {
-        fixture.registerAnnotatedCommandHandler(
-                new PlayableQuestionsHandler(fixture.getRepository(), new PlayableQuestions(questions)));
+        playableQuestions = questions;
     }
 
     @BeforeEach
-    void defaultPlayable() {
+    void setUp() {
         playable(7);
+        PlayableQuestionsPort playableQuestionsPort = topicId -> new PlayableQuestions(playableQuestions);
+        fixture.registerInjectableResource(playableQuestionsPort);
     }
 
     @Test

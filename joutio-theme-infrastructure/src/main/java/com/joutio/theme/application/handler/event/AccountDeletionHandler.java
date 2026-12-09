@@ -2,7 +2,6 @@ package com.joutio.theme.application.handler.event;
 
 import com.joutio.axon.autoconfigure.erasure.AxonEventStoreErasureService;
 import com.joutio.identity.domain.event.UserEvent.UserAccountDeletedEvent;
-import com.joutio.theme.application.service.PlayableQuestionsCounter;
 import com.joutio.theme.application.service.QuestionReportCounts;
 import com.joutio.theme.application.service.TopicCounts;
 import com.joutio.theme.domain.command.TopicCommand;
@@ -12,6 +11,7 @@ import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicUnpublishReason;
+import com.joutio.theme.domain.port.out.PlayableQuestionsPort;
 import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicFollowerRepositoryPort;
@@ -48,7 +48,7 @@ public class AccountDeletionHandler {
     private final TopicFollowerRepositoryPort followers;
     private final QuestionReportCounts reportCounts;
     private final TopicCounts counts;
-    private final PlayableQuestionsCounter playableQuestions;
+    private final PlayableQuestionsPort playableQuestions;
     private final CommandGateway commands;
     private final AxonEventStoreErasureService eventStore;
 
@@ -58,7 +58,7 @@ public class AccountDeletionHandler {
                                   TopicFollowerRepositoryPort followers,
                                   QuestionReportCounts reportCounts,
                                   TopicCounts counts,
-                                  PlayableQuestionsCounter playableQuestions,
+                                  PlayableQuestionsPort playableQuestions,
                                   CommandGateway commands,
                                   AxonEventStoreErasureService eventStore) {
         this.topics = topics;

@@ -122,8 +122,7 @@ public sealed interface TopicCommand {
     }
 
     /**
-     * Publie le brouillon (gestionnaire). Traitée par {@code TopicCommandHandler}, qui compte les questions jouables
-     * du sujet avant d'appeler l'agrégat.
+     * Publie le brouillon (gestionnaire), s'il a assez de questions jouables ({@code PlayableQuestionsPort}).
      */
     @Command
     record PublishTopicCommand(
@@ -134,7 +133,7 @@ public sealed interface TopicCommand {
 
     /**
      * Repasse le sujet publié en brouillon : à la demande d'un gestionnaire, ou du système. Sans effet sur un
-     * brouillon. Traitée par {@code TopicCommandHandler}, qui compte les questions jouables restantes.
+     * brouillon. Le fait porte les questions jouables restantes ({@code PlayableQuestionsPort}).
      */
     @Command
     record UnpublishTopicCommand(

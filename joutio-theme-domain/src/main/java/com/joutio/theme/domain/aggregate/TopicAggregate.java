@@ -17,6 +17,7 @@ import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicTeam;
 import com.joutio.theme.domain.model.TopicTeamRole;
 import com.joutio.theme.domain.model.TopicTitles;
+import com.joutio.theme.domain.port.out.PlayableQuestionsPort;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
@@ -182,8 +183,9 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
                 command.updatedAt()));
     }
 
-    /** Publie le brouillon, s'il a assez de questions jouables. Appelée par {@code TopicCommandHandler}, qui les compte. */
-    public void publish(TopicCommand.PublishTopicCommand command, PlayableQuestions playableQuestions) {
+    /** Publie le brouillon, s'il a assez de questions jouables. */
+    @CommandHandler
+    public void handle(TopicCommand.PublishTopicCommand command, PlayableQuestionsPort playableQuestionsPort) {
         requireManager(command.requester());
         if (status != TopicStatus.DRAFT) {
             throw new TopicProblems.TopicNotInDraftProblem(topicId.value());
@@ -191,6 +193,7 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
         if (closed) {
             throw new TopicProblems.TopicClosedProblem(topicId.value());
         }
+        PlayableQuestions playableQuestions = playableQuestionsPort.count(topicId);
         if (!playableQuestions.enough()) {
             throw new QuestionProblems.NotEnoughApprovedQuestionsProblem(
                     topicId.value(),
@@ -203,8 +206,9 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
                 command.publishedAt()));
     }
 
-    /** Repasse le sujet publié en brouillon ; sans effet sur un brouillon. Appelée par {@code TopicCommandHandler}. */
-    public void unpublish(TopicCommand.UnpublishTopicCommand command, PlayableQuestions playableQuestions) {
+    /** Repasse le sujet publié en brouillon, avec ses questions jouables restantes ; sans effet sur un brouillon. */
+    @CommandHandler
+    public void handle(TopicCommand.UnpublishTopicCommand command, PlayableQuestionsPort playableQuestionsPort) {
         requireManager(command.requester());
         if (status != TopicStatus.PUBLISHED) {
             return;
@@ -213,7 +217,7 @@ public class TopicAggregate implements AggregateRoot<TopicAggregate, TopicIdenti
                 topicId,
                 team.creator(),
                 command.reason(),
-                playableQuestions,
+                playableQuestionsPort.count(topicId),
                 command.requester().playerId(),
                 command.unpublishedAt()));
     }

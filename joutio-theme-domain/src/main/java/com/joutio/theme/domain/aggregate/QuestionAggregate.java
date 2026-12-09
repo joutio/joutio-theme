@@ -16,6 +16,7 @@ import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicPermissions;
 import com.joutio.theme.domain.model.TopicTeamRole;
+import com.joutio.theme.domain.port.out.TopicTeamPort;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
@@ -29,8 +30,8 @@ import java.util.Objects;
 
 /**
  * Une question multilingue : un contenu par langue, une bonne réponse et une illustration partagées, un statut. Les
- * commandes d'un joueur arrivent par {@code QuestionCommandHandler}, avec le rôle du demandeur dans l'équipe du sujet
- * ({@link TopicPermissions}) ; la suspension et la difficulté viennent du système. Les valeurs arrivent valides.
+ * droits d'un joueur dépendent de son rôle dans l'équipe du sujet ({@link TopicPermissions}), lu par
+ * {@link TopicTeamPort} ; la suspension et la difficulté viennent du système. Les valeurs arrivent valides.
  */
 @Aggregate
 public class QuestionAggregate implements AggregateRoot<QuestionAggregate, QuestionIdentifier> {
@@ -55,14 +56,11 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
         return questionId;
     }
 
-    /** Le sujet de la question, pour lire le rôle du demandeur dans son équipe. */
-    public TopicIdentifier topicId() {
-        return topicId;
-    }
-
-    /** Ajoute la question au sujet (membre de l'équipe) ; {@code role} : le rôle du demandeur dans l'équipe. */
-    public QuestionAggregate(QuestionCommand.CreateQuestionCommand command, @Nullable TopicTeamRole role) {
+    /** Ajoute la question au sujet (membre de l'équipe). */
+    @CommandHandler
+    public QuestionAggregate(QuestionCommand.CreateQuestionCommand command, TopicTeamPort team) {
         Requester requester = command.requester();
+        TopicTeamRole role = team.roleOf(command.topicId(), requester.playerId());
         if (!requester.permissions(role).canContribute()) {
             throw notOwner(command.topicId(), requester);
         }
@@ -76,8 +74,9 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
                 command.createdAt()));
     }
 
-    public void updateContent(QuestionCommand.UpdateQuestionContentCommand command, @Nullable TopicTeamRole role) {
-        requireEditor(command.requester(), role);
+    @CommandHandler
+    public void handle(QuestionCommand.UpdateQuestionContentCommand command, TopicTeamPort team) {
+        requireEditor(command.requester(), team);
         QuestionContent content = command.content();
         if (content.equals(contents.in(content.language()))) {
             return;
@@ -90,9 +89,9 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
                 command.updatedAt()));
     }
 
-    public void updateCorrectAnswer(QuestionCommand.UpdateQuestionCorrectAnswerCommand command,
-                                    @Nullable TopicTeamRole role) {
-        requireEditor(command.requester(), role);
+    @CommandHandler
+    public void handle(QuestionCommand.UpdateQuestionCorrectAnswerCommand command, TopicTeamPort team) {
+        requireEditor(command.requester(), team);
         if (command.correctAnswer() == correctAnswer) {
             return;
         }
@@ -104,8 +103,9 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
                 command.updatedAt()));
     }
 
-    public void updateImage(QuestionCommand.UpdateQuestionImageCommand command, @Nullable TopicTeamRole role) {
-        requireEditor(command.requester(), role);
+    @CommandHandler
+    public void handle(QuestionCommand.UpdateQuestionImageCommand command, TopicTeamPort team) {
+        requireEditor(command.requester(), team);
         if (Objects.equals(command.imageUrl(), imageUrl)) {
             return;
         }
@@ -117,8 +117,9 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
                 command.updatedAt()));
     }
 
-    public void approve(QuestionCommand.ApproveQuestionCommand command, @Nullable TopicTeamRole role) {
-        requireManager(command.requester(), role);
+    @CommandHandler
+    public void handle(QuestionCommand.ApproveQuestionCommand command, TopicTeamPort team) {
+        requireManager(command.requester(), team);
         if (status == QuestionStatus.ARCHIVED) {
             throw new QuestionProblems.QuestionNotFoundProblem(questionId.value());
         }
@@ -132,8 +133,9 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
                 command.approvedAt()));
     }
 
-    public void reject(QuestionCommand.RejectQuestionCommand command, @Nullable TopicTeamRole role) {
-        requireManager(command.requester(), role);
+    @CommandHandler
+    public void handle(QuestionCommand.RejectQuestionCommand command, TopicTeamPort team) {
+        requireManager(command.requester(), team);
         if (status == QuestionStatus.REJECTED) {
             throw new QuestionProblems.QuestionAlreadyRejectedProblem(questionId.value());
         }
@@ -145,8 +147,9 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
                 command.rejectedAt()));
     }
 
-    public void resubmit(QuestionCommand.ResubmitQuestionCommand command, @Nullable TopicTeamRole role) {
-        requireEditor(command.requester(), role);
+    @CommandHandler
+    public void handle(QuestionCommand.ResubmitQuestionCommand command, TopicTeamPort team) {
+        requireEditor(command.requester(), team);
         if (status != QuestionStatus.REJECTED) {
             return;
         }
@@ -178,8 +181,9 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
                 command.suspendedAt()));
     }
 
-    public void reinstate(QuestionCommand.ReinstateQuestionCommand command, @Nullable TopicTeamRole role) {
-        requireManager(command.requester(), role);
+    @CommandHandler
+    public void handle(QuestionCommand.ReinstateQuestionCommand command, TopicTeamPort team) {
+        requireManager(command.requester(), team);
         if (status != QuestionStatus.SUSPENDED) {
             return;
         }
@@ -191,8 +195,9 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
                 command.reinstatedAt()));
     }
 
-    public void archive(QuestionCommand.ArchiveQuestionCommand command, @Nullable TopicTeamRole role) {
-        requireEditor(command.requester(), role);
+    @CommandHandler
+    public void handle(QuestionCommand.ArchiveQuestionCommand command, TopicTeamPort team) {
+        requireEditor(command.requester(), team);
         if (status == QuestionStatus.ARCHIVED) {
             return;
         }
@@ -204,8 +209,9 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
                 command.archivedAt()));
     }
 
-    public void restore(QuestionCommand.RestoreQuestionCommand command, @Nullable TopicTeamRole role) {
-        requireManager(command.requester(), role);
+    @CommandHandler
+    public void handle(QuestionCommand.RestoreQuestionCommand command, TopicTeamPort team) {
+        requireManager(command.requester(), team);
         if (status != QuestionStatus.ARCHIVED) {
             return;
         }
@@ -217,8 +223,9 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
                 command.restoredAt()));
     }
 
-    public void delete(QuestionCommand.DeleteQuestionCommand command, @Nullable TopicTeamRole role) {
-        requireEditor(command.requester(), role);
+    @CommandHandler
+    public void handle(QuestionCommand.DeleteQuestionCommand command, TopicTeamPort team) {
+        requireEditor(command.requester(), team);
         AggregateLifecycle.apply(new QuestionEvent.QuestionDeletedEvent(
                 questionId,
                 topicId,
@@ -319,15 +326,15 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
         return !reportedAt.isAfter(moderationResetAt);
     }
 
-    private void requireManager(Requester requester, @Nullable TopicTeamRole role) {
-        if (!requester.permissions(role).canManage()) {
+    private void requireManager(Requester requester, TopicTeamPort team) {
+        if (!permissionsOf(requester, team).canManage()) {
             throw notOwner(topicId, requester);
         }
     }
 
     /** Gestionnaire, ou membre auteur d'une question en attente ou rejetée. */
-    private void requireEditor(Requester requester, @Nullable TopicTeamRole role) {
-        TopicPermissions permissions = requester.permissions(role);
+    private void requireEditor(Requester requester, TopicTeamPort team) {
+        TopicPermissions permissions = permissionsOf(requester, team);
         if (permissions.canManage()) {
             return;
         }
@@ -336,6 +343,12 @@ public class QuestionAggregate implements AggregateRoot<QuestionAggregate, Quest
         if (!permissions.canContribute() || !author || !editable) {
             throw notOwner(topicId, requester);
         }
+    }
+
+    /** Les droits du demandeur, selon son rôle dans l'équipe du sujet. */
+    private TopicPermissions permissionsOf(Requester requester, TopicTeamPort team) {
+        TopicTeamRole role = team.roleOf(topicId, requester.playerId());
+        return requester.permissions(role);
     }
 
     private static TopicProblems.TopicNotOwnerProblem notOwner(TopicIdentifier topicId, Requester requester) {

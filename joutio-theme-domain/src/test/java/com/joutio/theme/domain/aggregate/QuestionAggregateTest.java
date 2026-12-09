@@ -18,8 +18,7 @@ import com.joutio.theme.domain.model.QuestionSuspensionReason;
 import com.joutio.theme.domain.model.QuestionText;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicTeamRole;
-import org.axonframework.commandhandling.CommandHandler;
-import org.axonframework.modelling.command.Repository;
+import com.joutio.theme.domain.port.out.TopicTeamPort;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.junit.jupiter.api.Test;
 
@@ -44,66 +43,12 @@ class QuestionAggregateTest {
     private final AggregateTestFixture<QuestionAggregate> fixture =
             new AggregateTestFixture<>(QuestionAggregate.class);
 
-    /** Ce que fait {@code QuestionCommandHandler} : il lit le rôle du demandeur et le donne à l'agrégat. */
-    static final class TeamRoles {
-
-        private final Repository<QuestionAggregate> questions;
-        private final Map<PlayerIdentifier, TopicTeamRole> roles;
-
-        TeamRoles(Repository<QuestionAggregate> questions, Map<PlayerIdentifier, TopicTeamRole> roles) {
-            this.questions = questions;
-            this.roles = roles;
-        }
-
-        @CommandHandler
-        void handle(QuestionCommand.CreateQuestionCommand command) throws Exception {
-            TopicTeamRole role = roles.get(command.requester().playerId());
-            questions.newInstance(() -> new QuestionAggregate(command, role));
-        }
-
-        @CommandHandler
-        void handle(QuestionCommand.UpdateQuestionContentCommand command) {
-            TopicTeamRole role = roles.get(command.requester().playerId());
-            questions.load(command.questionId().value()).execute(question -> question.updateContent(command, role));
-        }
-
-        @CommandHandler
-        void handle(QuestionCommand.UpdateQuestionCorrectAnswerCommand command) {
-            TopicTeamRole role = roles.get(command.requester().playerId());
-            questions.load(command.questionId().value())
-                    .execute(question -> question.updateCorrectAnswer(command, role));
-        }
-
-        @CommandHandler
-        void handle(QuestionCommand.ApproveQuestionCommand command) {
-            TopicTeamRole role = roles.get(command.requester().playerId());
-            questions.load(command.questionId().value()).execute(question -> question.approve(command, role));
-        }
-
-        @CommandHandler
-        void handle(QuestionCommand.ReinstateQuestionCommand command) {
-            TopicTeamRole role = roles.get(command.requester().playerId());
-            questions.load(command.questionId().value()).execute(question -> question.reinstate(command, role));
-        }
-
-        @CommandHandler
-        void handle(QuestionCommand.ArchiveQuestionCommand command) {
-            TopicTeamRole role = roles.get(command.requester().playerId());
-            questions.load(command.questionId().value()).execute(question -> question.archive(command, role));
-        }
-
-        @CommandHandler
-        void handle(QuestionCommand.DeleteQuestionCommand command) {
-            TopicTeamRole role = roles.get(command.requester().playerId());
-            questions.load(command.questionId().value()).execute(question -> question.delete(command, role));
-        }
-    }
-
     QuestionAggregateTest() {
         Map<PlayerIdentifier, TopicTeamRole> roles = Map.of(
                 AUTHOR, TopicTeamRole.WRITER,
                 MANAGER, TopicTeamRole.CREATOR);
-        fixture.registerAnnotatedCommandHandler(new TeamRoles(fixture.getRepository(), roles));
+        TopicTeamPort team = (topicId, playerId) -> roles.get(playerId);
+        fixture.registerInjectableResource(team);
     }
 
     @Test

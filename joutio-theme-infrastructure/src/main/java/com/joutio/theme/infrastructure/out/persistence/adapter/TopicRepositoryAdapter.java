@@ -11,11 +11,13 @@ import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicTeam;
 import com.joutio.theme.domain.model.TopicTeamRole;
 import com.joutio.theme.domain.port.out.TopicRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicTeamPort;
 import com.joutio.theme.domain.query.Topic;
 import com.joutio.theme.infrastructure.out.persistence.entity.TopicJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.entity.TopicMemberJpaEmbeddable;
 import com.joutio.theme.infrastructure.out.persistence.repository.TopicJpaRepository;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,7 +29,7 @@ import java.util.Optional;
 
 @Component
 @SecondaryAdapter
-public class TopicRepositoryAdapter implements TopicRepositoryPort {
+public class TopicRepositoryAdapter implements TopicRepositoryPort, TopicTeamPort {
 
     private final TopicJpaRepository topics;
     private final JpaSearchAdapter<TopicJpaEntity> search;
@@ -74,6 +76,16 @@ public class TopicRepositoryAdapter implements TopicRepositoryPort {
     @Transactional(readOnly = true)
     public Optional<Topic> findById(TopicIdentifier topicId) {
         return topics.findById(topicId.value()).map(TopicRepositoryAdapter::toTopic);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public @Nullable TopicTeamRole roleOf(TopicIdentifier topicId, PlayerIdentifier playerId) {
+        Optional<Topic> topic = findById(topicId);
+        if (topic.isEmpty()) {
+            return null;
+        }
+        return topic.get().team().roleOf(playerId);
     }
 
     @Override

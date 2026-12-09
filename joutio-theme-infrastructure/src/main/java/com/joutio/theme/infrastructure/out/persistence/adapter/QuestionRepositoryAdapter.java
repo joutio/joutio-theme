@@ -7,10 +7,13 @@ import com.joutio.microservice.core.infrastructure.in.api.response.SearchRespons
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.model.PlayableQuestions;
 import com.joutio.theme.domain.model.QuestionChoice;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
+import com.joutio.theme.domain.port.out.PlayableQuestionsPort;
 import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
 import com.joutio.theme.domain.query.EditorQuestion;
 import com.joutio.theme.domain.query.Question;
@@ -25,12 +28,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Component
 @SecondaryAdapter
-public class QuestionRepositoryAdapter implements QuestionRepositoryPort {
+public class QuestionRepositoryAdapter implements QuestionRepositoryPort, PlayableQuestionsPort {
 
     private final QuestionJpaRepository questions;
     private final JpaSearchAdapter<QuestionEditorJpaEntity> editorSearch;
@@ -88,6 +93,23 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort {
     @Transactional(readOnly = true)
     public List<Question> findByTopicAndStatus(TopicIdentifier topicId, QuestionStatus status) {
         return toQuestions(questions.findByTopicIdAndStatus(topicId.value(), status.name()));
+    }
+
+    /** Les approuvées de la langue la mieux fournie. */
+    @Override
+    @Transactional(readOnly = true)
+    public PlayableQuestions count(TopicIdentifier topicId) {
+        Map<Language, Integer> perLanguage = new EnumMap<>(Language.class);
+        for (Question question : findByTopicAndStatus(topicId, QuestionStatus.APPROVED)) {
+            for (Language language : question.contents().languages()) {
+                perLanguage.merge(language, 1, Integer::sum);
+            }
+        }
+        int best = 0;
+        for (int count : perLanguage.values()) {
+            best = Math.max(best, count);
+        }
+        return new PlayableQuestions(best);
     }
 
     @Override

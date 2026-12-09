@@ -1,6 +1,5 @@
 package com.joutio.theme.application.policy;
 
-import com.joutio.theme.application.service.PlayableQuestionsCounter;
 import com.joutio.theme.domain.command.QuestionReportCommand;
 import com.joutio.theme.domain.command.TopicCommand;
 import com.joutio.theme.domain.event.QuestionEvent;
@@ -14,6 +13,7 @@ import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicUnpublishReason;
+import com.joutio.theme.domain.port.out.PlayableQuestionsPort;
 import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.query.QuestionReport;
@@ -42,7 +42,7 @@ class TopicAvailabilityPolicyTest {
 
     private final TopicRepositoryPort topics = mock(TopicRepositoryPort.class);
     private final QuestionReportRepositoryPort reports = mock(QuestionReportRepositoryPort.class);
-    private final PlayableQuestionsCounter playable = mock(PlayableQuestionsCounter.class);
+    private final PlayableQuestionsPort playable = mock(PlayableQuestionsPort.class);
     private final CommandGateway commands = mock(CommandGateway.class);
     private final TopicAvailabilityPolicy policy = new TopicAvailabilityPolicy(topics, reports, playable, commands);
 

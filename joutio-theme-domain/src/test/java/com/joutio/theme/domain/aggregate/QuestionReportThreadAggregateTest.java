@@ -24,8 +24,7 @@ import com.joutio.theme.domain.model.QuestionReportSnapshot;
 import com.joutio.theme.domain.model.QuestionText;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicTeamRole;
-import org.axonframework.commandhandling.CommandHandler;
-import org.axonframework.modelling.command.Repository;
+import com.joutio.theme.domain.port.out.TopicTeamPort;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.junit.jupiter.api.Test;
 
@@ -63,35 +62,12 @@ class QuestionReportThreadAggregateTest {
     private final AggregateTestFixture<QuestionReportThreadAggregate> fixture =
             new AggregateTestFixture<>(QuestionReportThreadAggregate.class);
 
-    /** Ce que fait {@code QuestionCommandHandler} : il lit le rôle du demandeur et le donne au fil. */
-    static final class TeamRoles {
-
-        private final Repository<QuestionReportThreadAggregate> threads;
-        private final Map<PlayerIdentifier, TopicTeamRole> roles;
-
-        TeamRoles(Repository<QuestionReportThreadAggregate> threads, Map<PlayerIdentifier, TopicTeamRole> roles) {
-            this.threads = threads;
-            this.roles = roles;
-        }
-
-        @CommandHandler
-        void handle(QuestionReportCommand.ResolveQuestionReportCommand command) {
-            TopicTeamRole role = roles.get(command.requester().playerId());
-            threads.load(command.threadId().value()).execute(thread -> thread.resolve(command, role));
-        }
-
-        @CommandHandler
-        void handle(QuestionReportCommand.DismissQuestionReportCommand command) {
-            TopicTeamRole role = roles.get(command.requester().playerId());
-            threads.load(command.threadId().value()).execute(thread -> thread.dismiss(command, role));
-        }
-    }
-
     QuestionReportThreadAggregateTest() {
         Map<PlayerIdentifier, TopicTeamRole> roles = Map.of(
                 CREATOR, TopicTeamRole.CREATOR,
                 WRITER, TopicTeamRole.WRITER);
-        fixture.registerAnnotatedCommandHandler(new TeamRoles(fixture.getRepository(), roles));
+        TopicTeamPort team = (topicId, playerId) -> roles.get(playerId);
+        fixture.registerInjectableResource(team);
     }
 
     @Test

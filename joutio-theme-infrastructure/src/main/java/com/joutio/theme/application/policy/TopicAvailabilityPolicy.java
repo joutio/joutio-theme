@@ -1,6 +1,5 @@
 package com.joutio.theme.application.policy;
 
-import com.joutio.theme.application.service.PlayableQuestionsCounter;
 import com.joutio.theme.domain.command.QuestionReportCommand;
 import com.joutio.theme.domain.command.TopicCommand;
 import com.joutio.theme.domain.event.QuestionEvent;
@@ -11,6 +10,7 @@ import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicUnpublishReason;
+import com.joutio.theme.domain.port.out.PlayableQuestionsPort;
 import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.query.QuestionReport;
@@ -37,12 +37,12 @@ public class TopicAvailabilityPolicy {
 
     private final TopicRepositoryPort topics;
     private final QuestionReportRepositoryPort reports;
-    private final PlayableQuestionsCounter playableQuestions;
+    private final PlayableQuestionsPort playableQuestions;
     private final CommandGateway commands;
 
     public TopicAvailabilityPolicy(TopicRepositoryPort topics,
                                    QuestionReportRepositoryPort reports,
-                                   PlayableQuestionsCounter playableQuestions,
+                                   PlayableQuestionsPort playableQuestions,
                                    CommandGateway commands) {
         this.topics = topics;
         this.reports = reports;

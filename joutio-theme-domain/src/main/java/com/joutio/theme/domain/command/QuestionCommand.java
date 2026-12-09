@@ -17,9 +17,9 @@ import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 
 /**
- * Commandes d'une question, une par champ et une par transition de statut. Celles d'un {@link Requester} passent par
- * {@code QuestionCommandHandler}, qui lit son rôle dans l'équipe du sujet et le donne à l'agrégat ; les commandes du
- * système passent {@link Requester#system()}.
+ * Commandes d'une question, une par champ et une par transition de statut. Les droits d'un {@link Requester} viennent
+ * de son rôle dans l'équipe du sujet, lu par l'agrégat ({@code TopicTeamPort}) ; les commandes du système passent
+ * {@link Requester#system()}.
  */
 public sealed interface QuestionCommand {
 

@@ -12,6 +12,7 @@ import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionReportResult;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicTeamRole;
+import com.joutio.theme.domain.port.out.TopicTeamPort;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateCreationPolicy;
@@ -20,7 +21,6 @@ import org.axonframework.modelling.command.AggregateLifecycle;
 import org.axonframework.modelling.command.CreationPolicy;
 import org.axonframework.spring.stereotype.Aggregate;
 import org.jmolecules.ddd.types.AggregateRoot;
-import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -73,9 +73,10 @@ public class QuestionReportThreadAggregate
         return new QuestionReportResult(reportId, true);
     }
 
-    /** Sans effet sur un signalement déjà clos. Appelée par {@code QuestionCommandHandler}, avec le rôle lu. */
-    public void resolve(QuestionReportCommand.ResolveQuestionReportCommand command, @Nullable TopicTeamRole role) {
-        requireManager(command.requester(), role);
+    /** Sans effet sur un signalement déjà clos. */
+    @CommandHandler
+    public void handle(QuestionReportCommand.ResolveQuestionReportCommand command, TopicTeamPort team) {
+        requireManager(command.requester(), team);
         QuestionReportEntity report = requireReport(command.reportId());
         if (!report.isOpen()) {
             return;
@@ -90,9 +91,10 @@ public class QuestionReportThreadAggregate
                 command.resolvedAt()));
     }
 
-    /** Sans effet sur un signalement déjà clos. Appelée par {@code QuestionCommandHandler}, avec le rôle lu. */
-    public void dismiss(QuestionReportCommand.DismissQuestionReportCommand command, @Nullable TopicTeamRole role) {
-        requireManager(command.requester(), role);
+    /** Sans effet sur un signalement déjà clos. */
+    @CommandHandler
+    public void handle(QuestionReportCommand.DismissQuestionReportCommand command, TopicTeamPort team) {
+        requireManager(command.requester(), team);
         QuestionReportEntity report = requireReport(command.reportId());
         if (!report.isOpen()) {
             return;
@@ -105,11 +107,6 @@ public class QuestionReportThreadAggregate
                 command.note(),
                 command.requester().playerId(),
                 command.dismissedAt()));
-    }
-
-    /** Le sujet de la question, pour lire le rôle du demandeur dans son équipe. */
-    public TopicIdentifier topicId() {
-        return topicId;
     }
 
     @EventSourcingHandler
@@ -148,7 +145,8 @@ public class QuestionReportThreadAggregate
         throw new QuestionReportProblems.QuestionReportNotFoundProblem(reportId.value());
     }
 
-    private void requireManager(Requester requester, @Nullable TopicTeamRole role) {
+    private void requireManager(Requester requester, TopicTeamPort team) {
+        TopicTeamRole role = team.roleOf(topicId, requester.playerId());
         if (!requester.permissions(role).canManage()) {
             throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
         }

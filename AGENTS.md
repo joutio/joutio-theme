@@ -18,10 +18,9 @@ aucun événement quand rien ne change. Les compteurs sont des projections.
   demande en plus le Premium du gestionnaire, et un `ADMIN` doit être Premium (`memberPremium`).
   `Requester.staff` (console) et `Requester.system()` (seed, politiques, suppression de compte) ont tous les droits.
   - `TopicAggregate` connaît son équipe : value object `TopicTeam` (un seul `CREATOR`, `roleOf`, `assignable`).
-  - `QuestionAggregate` et `QuestionReportThreadAggregate` reçoivent le rôle du demandeur en argument :
-    `QuestionCommandHandler` (application) charge l'agrégat par le `Repository` Axon, lit le rôle dans le read model
-    `Topic` (`team().roleOf`), puis appelle la méthode de l'agrégat. Axon n'accepte qu'un handler par commande : ces
-    commandes n'ont pas de `@CommandHandler` dans l'agrégat.
+  - Les handlers de `QuestionAggregate` et `QuestionReportThreadAggregate` reçoivent `TopicTeamPort`
+    (`@AggregatePort`, implémenté par `TopicRepositoryAdapter`), qui lit le rôle du demandeur dans le read model
+    `Topic` (`team().roleOf`).
 - **`TopicAggregate`** : noms et descriptions par langue, univers parmi 17 `TopicCategory`, vignette, bannière,
   pictogramme, titres par langue et par palier, badge Officiel, `DRAFT|PUBLISHED`, fermeture, équipe.
   - Commandes : `CreateTopicCommand`, `UpdateTopic{Name,Description,Titles}Command` (une langue),
@@ -33,10 +32,10 @@ aucun événement quand rien ne change. Les compteurs sont des projections.
     `NOT_ENOUGH_QUESTIONS`, `ACCOUNT_DELETION` ; notification en tire l'avis au créateur), `TopicClosedEvent`,
     `TopicReopenedEvent`, `TopicDeletedEvent`, `TopicMember{Added,RoleUpdated,Removed}Event`.
   - Équipe : `CREATOR` (protégé), `ADMIN`, `WRITER`.
-  - **Publication** : créateur ou admin, **7 questions approuvées dans une même langue**. `TopicCommandHandler`
-    (application) les compte (`PlayableQuestionsCounter` → value object `PlayableQuestions`, `MINIMUM` = 7) et les donne
-    à `publish`/`unpublish`. Un total toutes langues
-    publierait un sujet injouable.
+  - **Publication** : créateur ou admin, **7 questions approuvées dans une même langue**. Les handlers de publication
+    et de dépublication reçoivent `PlayableQuestionsPort` (`@AggregatePort`, implémenté par
+    `QuestionRepositoryAdapter`), qui les compte → value object `PlayableQuestions` (`MINIMUM` = 7). Un total toutes
+    langues publierait un sujet injouable.
   - `TopicAvailabilityPolicy` dépublie sous ce seuil (`NOT_ENOUGH_QUESTIONS`). Un brouillon bloque les nouveaux
     départs (bot, défi, salon, appariement) ; les parties créées continuent.
   - Un sujet fermé reste brouillon jusqu'à sa réouverture (`urn:joutio:topic:closed`).
