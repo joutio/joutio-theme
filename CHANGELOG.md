@@ -1,3 +1,9 @@
+## [0.3.1](https://github.com/joutio/joutio-theme/compare/v0.3.0...v0.3.1) (2026-12-09)
+
+### Bug Fixes
+
+* **theme:** serialise map value objects with SDK 0.4.2 ([a7f1189](https://github.com/joutio/joutio-theme/commit/a7f1189a44675fa55bd3b0c8cae82104fdfb2406))
+
 ## [0.3.0](https://github.com/joutio/joutio-theme/compare/v0.2.0...v0.3.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES
