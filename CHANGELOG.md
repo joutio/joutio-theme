@@ -1,3 +1,17 @@
+## [0.2.0](https://github.com/joutio/joutio-theme/compare/v0.1.2...v0.2.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **theme:** model topics, questions and reports as DDD aggregates emitting facts
+
+### Bug Fixes
+
+* **deps:** pin the published parent and domain contracts ([05deaad](https://github.com/joutio/joutio-theme/commit/05deaad980bf55f51f06a8442afa858e5f449d11))
+
+### Code Refactoring
+
+* **theme:** model topics, questions and reports as DDD aggregates emitting facts ([d31e34a](https://github.com/joutio/joutio-theme/commit/d31e34a36931466314bb999b3341d08aa5ba9b02))
+
 ## [0.1.2](https://github.com/joutio/joutio-theme/compare/v0.1.1...v0.1.2) (2026-12-08)
 
 ### Bug Fixes
