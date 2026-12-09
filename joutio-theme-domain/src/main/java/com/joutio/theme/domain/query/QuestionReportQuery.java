@@ -1,53 +1,45 @@
 package com.joutio.theme.domain.query;
 
-import com.joutio.theme.domain.model.QuestionReportSort;
-import com.joutio.theme.domain.model.QuestionReportSummaryFilter;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 
+/** Les lectures des signalements de questions. */
+public sealed interface QuestionReportQuery {
 
-public interface QuestionReportQuery {
-
-    record GetQuestionReportByIdQuery(String reportId) {
+    /** Le signalement ({@link QuestionReport}), {@code null} s'il n'existe pas. */
+    record GetQuestionReportQuery(QuestionReportIdentifier reportId) implements QuestionReportQuery {
     }
 
-
-    /**
-     * File admin des questions signalées : {@link com.joutio.theme.domain.model.QuestionEditorPage}, une ligne par
-     * question, compteurs compris.
-     */
-    record GetReportedQuestionPageQuery(
-            QuestionReportSummaryFilter filter,
-            QuestionReportSort sort,
-            int page,
-            int size
-    ) {
-    }
-
-    record GetQuestionReportStatsQuery() {
+    /** Compteurs globaux de modération ({@link QuestionReportStats}) : console. */
+    record GetQuestionReportStatsQuery() implements QuestionReportQuery {
     }
 
     /**
-     * Les questions signalées d'un sujet ({@code List<ReportedQuestion>}) : chaque question et le fil de ses
-     * signalements, lue une fois. Réservée au créateur et aux administrateurs du sujet.
+     * Les questions signalées d'un sujet ({@code List<ReportedQuestion>}), la plus récemment signalée d'abord, lues
+     * une fois. Réservée au créateur et aux administrateurs du sujet.
      */
-    record GetReportedQuestionsQuery(String viewerId, String topicId) {
+    record GetReportedQuestionsQuery(PlayerIdentifier viewerId, TopicIdentifier topicId)
+            implements QuestionReportQuery {
     }
 
     /**
-     * Le fil des signalements d'une question ({@link com.joutio.theme.domain.model.QuestionReportThread}) pour un
-     * lecteur, clé {@code lecteur:question}, puis ses événements. Réservée au créateur et aux administrateurs du sujet.
+     * Le fil des signalements d'une question ({@link QuestionReportThread}) pour un lecteur, clé
+     * {@code lecteur:question}, puis ses faits. Réservée au créateur et aux administrateurs du sujet.
      */
-    record GetQuestionReportThreadQuery(String key) {
+    record GetQuestionReportThreadQuery(String key) implements QuestionReportQuery {
 
-        public static String key(String viewerId, String questionId) {
-            return viewerId + ":" + questionId;
+        public static String key(PlayerIdentifier viewerId, QuestionIdentifier questionId) {
+            return viewerId.value() + ":" + questionId.value();
         }
 
-        public String viewerId() {
-            return key.substring(0, Math.max(key.indexOf(':'), 0));
+        public PlayerIdentifier viewerId() {
+            return new PlayerIdentifier(key.substring(0, key.indexOf(':')));
         }
 
-        public String questionId() {
-            return key.substring(key.indexOf(':') + 1);
+        public QuestionIdentifier questionId() {
+            return new QuestionIdentifier(key.substring(key.indexOf(':') + 1));
         }
     }
 }

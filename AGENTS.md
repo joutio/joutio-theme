@@ -9,113 +9,126 @@ Lire : `../../AGENTS.md`, [`docs/backend/`](../../docs/backend/hexagonal.md), ex
 
 ## Agrégats et règles
 
-- **Droits** : chaque commande porte un `Requester(userId, premium, staff)`. Le BFF prépare le Premium ;
-  l'agrégat déduit les droits du rôle dans l'équipe (`Requester.permissions` → `TopicPermissions`) :
-  gestionnaire = créateur, ou admin Premium ; ajouter un membre demande en plus le Premium du gestionnaire, et un
-  `ADMIN` doit être Premium (`memberPremium`). `Requester.staff` (console) et `Requester.system()` (seed, politiques,
-  suppression de compte) ont tous les droits. `QuestionAggregate` et `QuestionReportThreadAggregate` lisent le rôle
-  dans le read model de l'équipe (`TopicTeamRepositoryPort` injecté dans le handler).
-- **`TopicAggregate`** : `TopicDetails` (noms, descriptions par langue, univers parmi 17 `TopicCategory`, vignette,
-  bannière, pictogramme, titres par palier, badge Officiel), état `DRAFT|PUBLISHED` et fermeture, équipe.
-  - Événements : `TopicCreatedEvent`, `TopicEditedEvent` (détails dans leur nouvel état), `TopicStatusChangedEvent`
-    (publication, brouillon avec motif, fermeture, réouverture), `TopicMemberSetEvent`, `TopicMemberRemovedEvent`,
-    `TopicDeletedEvent`. `TopicUnpublishedAfterAccountDeletionEvent` n'est publié que pour notification.
-  - `EditTopicCommand(TopicPatch)` : un champ `null` reste inchangé, une URL vide l'efface, une description vide
-    l'efface ; aucun événement sans changement. Le badge passe par `SetTopicOfficialCommand` (staff).
+[ADR 0004](../../docs/backend/decisions/0004-modelisation-ddd.md) : trois racines, des faits (un événement par champ ou
+par transition), des ids typés (`TopicIdentifier`, `QuestionIdentifier`…), une commande par champ et par langue ;
+aucun événement quand rien ne change. Les compteurs sont des projections.
+
+- **Droits** : chaque commande porte un `Requester(playerId, premium, staff)` ; le BFF prépare le Premium.
+  `Requester.permissions(role)` → `TopicPermissions` : gestionnaire = créateur, ou admin Premium ; ajouter un membre
+  demande en plus le Premium du gestionnaire, et un `ADMIN` doit être Premium (`memberPremium`).
+  `Requester.staff` (console) et `Requester.system()` (seed, politiques, suppression de compte) ont tous les droits.
+  - `TopicAggregate` connaît son équipe (`TopicMemberEntity`).
+  - `QuestionAggregate` et `QuestionReportThreadAggregate` reçoivent le rôle du demandeur en argument :
+    `QuestionCommandHandler` (application) charge l'agrégat par le `Repository` Axon, lit le rôle dans le read model
+    `Topic` (`roleOf`), puis appelle la méthode de l'agrégat. Axon n'accepte qu'un handler par commande : ces
+    commandes n'ont pas de `@CommandHandler` dans l'agrégat.
+- **`TopicAggregate`** : noms et descriptions par langue, univers parmi 17 `TopicCategory`, vignette, bannière,
+  pictogramme, titres par langue et par palier, badge Officiel, `DRAFT|PUBLISHED`, fermeture, équipe.
+  - Commandes : `CreateTopicCommand`, `UpdateTopic{Name,Description,Titles}Command` (une langue),
+    `UpdateTopic{Category,Image,Banner,Pictogram,Official}Command`, `Publish`/`Unpublish`/`Close`/`Reopen`/`DeleteTopicCommand`,
+    `AddTopicMemberCommand`, `UpdateTopicMemberRoleCommand`, `RemoveTopicMemberCommand`. Une description ou une URL
+    vide l'efface. Le badge est réservé au staff.
+  - Faits : `TopicCreatedEvent`, `Topic*UpdatedEvent` (avec `updatedBy`, `updatedAt`), `TopicPublishedEvent`,
+    `TopicUnpublishedEvent(creatorId, reason, playableQuestions)` (`TopicUnpublishReason` : `AUTHOR_REQUEST`,
+    `NOT_ENOUGH_QUESTIONS`, `ACCOUNT_DELETION` ; notification en tire l'avis au créateur), `TopicClosedEvent`,
+    `TopicReopenedEvent`, `TopicDeletedEvent`, `TopicMember{Added,RoleUpdated,Removed}Event`.
   - Équipe : `CREATOR` (protégé), `ADMIN`, `WRITER`.
-  - **Publication** : créateur ou admin, **7 questions approuvées dans une même langue**
-    (`countPlayableByTopicId`). Un total toutes langues publierait un sujet injouable.
-  - `TopicAvailabilityPolicy` repasse le sujet en brouillon sous ce seuil. Un brouillon bloque les
-    nouveaux départs (bot, défi, salon, appariement) ; les parties créées continuent.
+  - **Publication** : créateur ou admin, **7 questions approuvées dans une même langue**. `TopicCommandHandler`
+    (application) les compte (`PlayableQuestions`) et les donne à `publish`/`unpublish`. Un total toutes langues
+    publierait un sujet injouable.
+  - `TopicAvailabilityPolicy` dépublie sous ce seuil (`NOT_ENOUGH_QUESTIONS`). Un brouillon bloque les nouveaux
+    départs (bot, défi, salon, appariement) ; les parties créées continuent.
   - Un sujet fermé reste brouillon jusqu'à sa réouverture (`urn:joutio:topic:closed`).
-  - Suppression d'un brouillon seulement, par le créateur (`TopicDeletionPolicy` supprime ses
-    questions).
-- **`QuestionAggregate`** : `QuestionCreatedEvent`, `QuestionEditedEvent` (contenus, bonne réponse et image dans
-  leur nouvel état, depuis `EditQuestionCommand(QuestionPatch)`), `QuestionStatusChangedEvent` (statut, précédent,
-  motif, note), `QuestionDifficultyUpdatedEvent`, `QuestionDeletedEvent`. Contenus localisés (texte ≤ 255, 4 réponses, bonne réponse présente
-  dans chaque langue, description de l'image ≤ 125 pour les lecteurs d'écran), image, difficulté, auteur.
-  - Statut unique `PENDING|APPROVED|REJECTED|SUSPENDED|ARCHIVED`. Seules les `APPROVED` sont
-    jouables. Motifs, notes et dates servent à l'audit.
-  - Archiver est réversible, restaurer revient à `PENDING`. Une question suspendue reste suspendue
-    après correction jusqu'à une approbation explicite.
-  - La suppression émet `QuestionDeletedEvent` et `markDeleted()` ; les snapshots des parties
-    gardent leur contenu.
-- **`QuestionReportThreadAggregate`** : un fil par question (`QuestionReportRules.threadId`), tous ses
-  signalements ; un seul `OPEN` par joueur. Il fige un snapshot de la version jouée (`PLAYED`, sinon `CURRENT`).
-  `QuestionReportReviewedEvent` porte `openReports`, les signalements encore ouverts sur la question.
-- **Agrégats compteurs** (commandes envoyées par des politiques `@DisallowReplay`, chaque commande nomme sa source :
-  la rejouer ne compte rien deux fois) :
-  - `TopicPopularityAggregate` (`popularity:topicId`, `TopicPopularityPolicy`) : abonnés, parties (bots compris),
-    questions approuvées et `freshAt` (publication ou changement du nombre de questions approuvées). Séparé de
-    `TopicAggregate` pour ne pas grossir son historique d'un événement par partie ; peut exister avant son sujet ;
-  - `TopicModerationAggregate` (`moderation:topicId`, `TopicModerationPolicy`) : questions à valider, signalées
-    (au moins un signalement ouvert), suspendues.
-  - Un événement porte l'état entier après le changement (`TopicPopularityChangedEvent`,
-    `TopicModerationChangedEvent`).
+  - Suppression d'un brouillon seulement, par le créateur (`TopicDeletionPolicy` supprime ses questions).
+- **`QuestionAggregate`** : contenus par langue (`QuestionContent` : texte ≤ 255, 4 réponses, description de
+  l'image ≤ 125 pour les lecteurs d'écran), bonne réponse présente dans chaque langue, image, difficulté, auteur.
+  - Commandes : `CreateQuestionCommand`, `UpdateQuestionContentCommand` (une langue, ajoutée si absente),
+    `UpdateQuestionCorrectAnswerCommand`, `UpdateQuestionImageCommand`, puis une commande par transition :
+    `Approve`, `Reject`, `Resubmit`, `Suspend` (staff, ou système), `Reinstate`, `Archive`, `Restore`,
+    `DeleteQuestionCommand` ; `UpdateQuestionDifficultyCommand` (difficulté calculée).
+  - Faits : `QuestionCreatedEvent`, `Question{Content,CorrectAnswer,Image,Difficulty}UpdatedEvent`,
+    `Question{Approved,Rejected,Resubmitted,Suspended,Reinstated,Archived,Restored,Deleted}Event` ; tous portent
+    `questionId` et `topicId`.
+  - Statut unique `PENDING|APPROVED|REJECTED|SUSPENDED|ARCHIVED`. Seules les `APPROVED` sont jouables.
+  - Archiver est réversible, restaurer revient à `PENDING`. Une question suspendue reste suspendue après correction
+    jusqu'à une réactivation explicite.
+  - La suppression émet `QuestionDeletedEvent` et `markDeleted()` ; les snapshots des parties gardent leur contenu.
+- **`QuestionReportThreadAggregate`** : un fil par question (`QuestionReportThreadIdentifier.of(questionId)`), ses
+  signalements en `QuestionReportEntity` ; un seul `OPEN` par joueur. Il fige un snapshot de la version jouée
+  (`PLAYED`, sinon `CURRENT`). Faits : `QuestionReportedEvent`, `QuestionReportResolvedEvent`,
+  `QuestionReportDismissedEvent`.
 - **Suspension automatique** (`QuestionReportSuspensionPolicy`, `@DisallowReplay`) :
   - **3** signaleurs distincts, ouverts ou clos sans modification, sur `P7D` ;
   - fenêtre comptée depuis `max(reportedAt - window, reinstatedAt, restoredAt)` ;
   - réglages `joutio.question-report.auto-suspension.*`.
-- Éditions **par correctif** et idempotentes (aucun événement sans changement). Constantes dans
-  `TopicRules` (nom ≤ 255, description ≤ 500, URL ≤ 1024, titre ≤ 40) et `QuestionRules`.
-- **Difficulté** : `QuestionDifficultyProjection` compte les réponses **humaines**
-  (`QuestionAnsweredEvent` de game ; un timeout compte comme une erreur). Seuils 80/60/40 %, à
-  partir de 10 réponses (`QuestionRules.difficultyFor`), puis `UpdateQuestionDifficultyCommand`.
+- Constantes dans `TopicRules` (nom ≤ 255, description ≤ 500, URL ≤ 1024, titre ≤ 40) et `QuestionRules`.
+- **Difficulté** : `QuestionDifficultyProjection` compte les réponses **humaines** (`QuestionAnsweredEvent` de game ;
+  un timeout compte comme une erreur), une fois par partie, manche et joueur. Seuils 80/60/40 %, à partir de
+  10 réponses (`QuestionRules.difficultyFor`), puis `UpdateQuestionDifficultyCommand`.
 
 ## Lectures fournies (`joutio-theme-domain`)
 
-- **Tirage** : `GetRandomApprovedQuestionsQuery(topicId, count, languages, difficulties, excludeQuestionIds)`
-  (consommée par matchmaking).
-  - Une question doit avoir un contenu dans **toutes** les langues demandées.
-  - Difficulté et exclusions ne sont que des préférences d'ordre : jamais jouée, puis difficulté
-    cible, puis inconnue, puis le reste.
-  - Pas de dédoublonnage par contenu : deux questions au même énoncé restent distinctes.
-- **Couverture linguistique** : `GetTopicLanguageCoverageQuery` (portée par le ticket
-  d'appariement).
-- **Catalogue** :
-  - `GetTopicCardsPageQuery` (cartes, relayée en page REST), tris `POPULAR|MOST_PLAYED|ALPHA|RECENT|TRENDING`.
-    Tris portés par `topic_popularity` : `POPULAR` (abonnés), `MOST_PLAYED` (parties), `RECENT` (`freshAt`). `TRENDING`
-    (« En ce moment » de l'accueil) compte les parties créées sur 24 h (`TopicRules.TRENDING_WINDOW`, colonne
-    `played_at` de `topic_played_game_ref`), puis toutes les parties, puis le nom ;
-  - `GetRecommendedTopicsQuery(categories, excludedTopicIds, perCategory)` : pour chaque univers, dans l'ordre, ses
-    sujets publiés les plus suivis hors exclus, en cartes (« Pour toi » de l'accueil, premier sujet de
-    l'onboarding) ;
-  - `TopicFacetsQuery`, `GetTopicsByCreatorQuery` (limites de publication) ;
-  - `CountImageReferencesQuery` (console médias) ;
-- **Questions et signalements** : `QuestionQuery.*`, `QuestionReportQuery.*`.
-- **Console** (`QuestionAdminQueryHandler`, une requête par lecture, jointe par theme) : `GetQuestionAdminPageQuery` et
-  `GetReportedQuestionPageQuery` → `QuestionEditorPage` (lignes `QuestionEditorResponse` avec `topicId` et compteurs de
-  signalements), `GetQuestionAdminDetailQuery` → `AdminQuestionDetailResponse` (signalements avec signalant et
-  relecteur, `StaffQuestionReportResponse`), `GetAdminTopicOptionsQuery` → `AdminTopicOptionResponse`,
-  `GetQuestionReportStatsQuery`.
-- **Ressources** ([ADR 0002](../../docs/backend/decisions/0002-vues-servies-bff-passerelle.md) et son avenant du
-  2026-12-03) : le `@QueryHandler` renvoie le record du domaine tel qu'il est stocké (`version` = séquence de son
-  agrégat), `null` s'il n'existe pas ; la projection émet ensuite chaque événement du domaine en `EventEnvelope`.
-  - `GetTopicQuery(topicId)` → `Topic` (détails, statut, fermeture et motif, équipe `members`), puis
-    `TopicEvent` (suppression comprise) ;
-  - `GetTopicPopularityQuery(topicId)` → `TopicPopularity { followers, games, approvedQuestions, freshAt }`, puis
-    `TopicPopularityEvent` ;
-  - `GetTopicModerationQuery(topicId)` → `TopicModeration { pendingQuestions, reportedQuestions,
-    suspendedQuestions }`, puis `TopicModerationEvent` ;
-  - `GetTopicFollowQuery("joueur:sujet")` → `TopicFollow { followed, changedAt }` (la ligne reste après « ne plus
-    suivre »), puis `TopicFollowEvent` ;
-  - `GetQuestionReportThreadQuery("lecteur:question")` → `QuestionReportThread` (tous les signalements, sans
-    l'identité des signalants), puis `QuestionReportEvent`. Réservée au créateur et aux administrateurs du sujet ;
-  - listes lues une fois, chaque élément suivi ensuite par sa requête unitaire : `GetTopicsByMemberQuery` →
-    `List<Topic>`, `GetFollowedTopicsQuery` → `List<TopicFollow>` (1 000 au plus, les plus récents),
-    `GetReportedQuestionsQuery(viewerId, topicId)` → `List<ReportedQuestion>` (la question telle qu'elle est, et
-    son fil).
-  - Fuites connues, laissées pour l'ouverture publique : les événements de signalement émis à l'équipe portent le
-    signalant.
-- **Projections** (groupe `theme-projection`) : une par read model. `QuestionProjection` (`@Order(0)`, passe en
-  premier), `TopicProjection` (sujet et équipe, parties datées pour `TRENDING`), `TopicPopularityProjection`,
-  `TopicModerationProjection`, `TopicFollowProjection`, `QuestionReportProjection`, `QuestionDifficultyProjection`
-  (statistiques de réponses), `TopicSeedPolicyProjection` (verrou du seed).
-- **Recherche** insensible aux accents et à la casse (`name_normalized`, `SearchText.normalize`).
-- **`topic_played_game_ref`** : parties créées sur le sujet, datées de leur création (`TopicProjection` sur
-  `GameCreatedEvent`, sans clé étrangère, rejouable) : la fenêtre du tri `TRENDING`.
+Records `@QueryModel` du paquet `query`. Le `@QueryHandler` renvoie le record tel qu'il est stocké (`version` =
+séquence de son agrégat, ou version de la ligne pour un compteur), `null` s'il n'existe pas ; la projection émet
+ensuite chaque fait en `EventEnvelope`.
 
-Contrat consommé : `joutio-game-domain`. Aucune requête sortante.
+- **Ressources** :
+  - `GetTopicQuery` → `Topic` (détails, statut, fermeture et motif, équipe `members: [TopicMember]`), puis
+    `TopicEvent` (suppression comprise) ;
+  - `GetTopicPopularityQuery` → `TopicPopularity { followers, games, approvedQuestions, freshAt }`, puis
+    `TopicPopularityUpdatedEvent` ;
+  - `GetTopicModerationQuery` → `TopicModeration { pendingQuestions, reportedQuestions, suspendedQuestions }`, puis
+    `TopicModerationUpdatedEvent` ;
+  - `GetQuestionQuery` → `Question`, puis `QuestionEvent` ;
+  - `GetQuestionReportThreadQuery("lecteur:question")` → `QuestionReportThread` (signalements `TeamQuestionReport`,
+    sans signalant), puis `QuestionReportEvent`. Réservée au créateur et aux administrateurs du sujet ;
+  - listes lues une fois : `GetTopicsByMemberQuery` → `List<Topic>`, `GetReportedQuestionsQuery(viewerId, topicId)`
+    → `List<ReportedQuestion>` (100 au plus, signalée le plus récemment d'abord).
+  - Fuite connue, laissée pour l'ouverture publique : les faits de signalement émis à l'équipe portent le signalant.
+- **Tirage** : `GetRandomApprovedQuestionsQuery(topicId, count, languages, difficulties, excludedQuestionIds)`
+  (matchmaking). Une question doit avoir un contenu dans **toutes** les langues demandées ; difficulté et exclusions ne
+  règlent que l'ordre (jamais jouée, puis difficulté cible, puis inconnue, puis le reste, au hasard à chaque rang).
+  Pas de dédoublonnage par contenu.
+- **Couverture linguistique** : `GetTopicLanguageCoverageQuery` (portée par le ticket d'appariement).
+- **Catalogue** (`SearchRequest` → `SearchResponse` du SDK, filtres en ET sur les colonnes de la vue
+  `topic_card`) :
+  - `SearchTopicCardsQuery` → `SearchResponse<TopicCard>`. Filtres : `status`, `category`, `name` (texte normalisé
+    par `SearchText`, `CONTAINS`), `topicId` (`IN` : sujets suivis, préparés par le BFF depuis player), `official`,
+    `creatorId`. Tris : `followers` (populaires), `games` (plus joués), `freshAt` (récents), `nameFr` ;
+  - `GetTopicFacetsQuery(SearchRequest)` → `List<TopicFacetCount>` par univers ;
+  - `GetTrendingTopicCardsQuery(limit)` : « En ce moment », parties créées sur `TopicRules.TRENDING_WINDOW`, puis
+    toutes les parties, puis le nom ;
+  - `GetRecommendedTopicsQuery(categories, excludedTopicIds, perCategory)` : pour chaque univers, dans l'ordre, ses
+    sujets publiés les plus suivis hors exclus (« Pour toi », premier sujet de l'onboarding) ;
+  - `SearchTopicsQuery` → `SearchResponse<Topic>` (table `topic`, brouillons compris : limites de publication) ;
+  - `CountImageReferencesQuery` (console médias).
+- **Atelier** : `GetEditorQuestionsQuery(topicId, viewer)` → `List<EditorQuestion>` (toutes pour un gestionnaire,
+  les siennes pour un rédacteur), `GetQuestionsByTopicQuery`.
+- **Console** : `SearchEditorQuestionsQuery(SearchRequest)` → `SearchResponse<EditorQuestion>` (vue
+  `question_editor` : question et compteurs de signalements ; filtres `topicId`, `status`, `difficulty`, `text`,
+  `openReports`… ; tris `createdAt`, `lastReportedAt`, `openReports`…), `GetStaffQuestionDetailQuery` →
+  `StaffQuestionDetail` (signalements avec signalant et relecteur), `GetStaffTopicOptionsQuery` →
+  `List<StaffTopicOption>`, `GetQuestionReportStatsQuery`, `GetQuestionReportQuery`.
+
+## Projections et persistance
+
+- Groupe `theme-projection`, ordonné : `TopicProjection`, `QuestionProjection`, `QuestionReportProjection`
+  (`@Order(0)`, read models et `question_report_count`), puis `TopicCountsProjection` (`@Order(10)`), puis
+  `TopicAvailabilityPolicy` (`@Order(100)`). Aussi `QuestionDifficultyProjection`, `TopicSeedPolicyProjection`,
+  `TopicDeletionPolicy`, `QuestionReportSuspensionPolicy`.
+- **Compteurs recomptés depuis leurs sources** (`TopicCounts`) : abonnés (`topic_follower`, recopiés des
+  `PlayerTopicFollowEvent` de player), parties (`topic_played_game`, depuis `GameCreatedEvent`, bots compris, datées
+  pour « En ce moment »), questions par statut, signalements ouverts. `freshAt` avance à la publication et quand le
+  nombre de questions approuvées change. Une ligne inchangée n'est ni écrite ni émise.
+- Tables `*JpaEntity` à requêtes dérivées seulement (`DerivedQueriesTest`) ; valeurs par langue, contenus,
+  raisons et snapshot en `jsonb` ; `search_text` normalisé pour la recherche. Vues `topic_card` et `question_editor`
+  (migration `V3`), lues par `JpaSearchAdapter`. Tirage, couverture et questions jouables comptés en mémoire.
+- **Suppression de compte** (`AccountDeletionHandler`, groupe `account-deletion-theme`, par les ports) : ses sujets et
+  leurs questions, ses questions ailleurs, ses signalements et ses suivis sont effacés, puis leurs agrégats dans l'event
+  store ; il quitte les autres équipes ; un sujet publié qui passe sous le seuil est dépublié (`ACCOUNT_DELETION`).
+
+Contrats consommés : `joutio-game-domain`, `joutio-player-domain` (suivis), `joutio-identity-domain` (suppression
+de compte). Aucune requête sortante.
 
 ## Seed du catalogue
 
@@ -127,8 +140,8 @@ Contrat consommé : `joutio-game-domain`. Aucune requête sortante.
     `difficulty?`, `translations.en`.
   - Images en chemin relatif `wikipedia/<univers>/<fichier>`.
 - `SeedDataLoader` valide chaque fichier ; un fichier invalide est ignoré sans bloquer les autres.
-- `DataSeeder` est **auto-réparateur** et idempotent ; il envoie ses commandes par le `CommandGateway` en
-  `Requester.system()` et lit les read models :
+- `DataSeeder` est **auto-réparateur** et idempotent ; il envoie ses commandes granulaires par le `CommandGateway`
+  en `Requester.system()` et lit les read models (un sujet fermé est laissé tel quel) :
   - il complète les questions, traductions et difficultés manquantes ;
   - il approuve et publie ;
   - clé de réparation : `(text, QuestionIdentity.imageKey)`, la fin du chemin de l'image sans la
@@ -167,5 +180,6 @@ cd joutio-theme-infrastructure/src/main/resources/seed && python3 rebalance-seed
 
 ## Pièges
 
-- Les champs JSON `suspended` et `archived` des vues sont dérivés du statut. Ce n'est pas un second
-  état.
+- Les champs `suspended` et `archived` d'`EditorQuestion` sont dérivés du statut. Ce n'est pas un second état.
+- La recherche du SDK compare des chaînes : les colonnes filtrables des vues sont des `String` (statut, univers).
+- `ddl-auto: validate` lit aussi les vues : une colonne ajoutée à `topic` ou `question` doit l'être à la vue.

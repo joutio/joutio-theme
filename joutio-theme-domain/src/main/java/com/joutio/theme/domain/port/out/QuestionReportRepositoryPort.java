@@ -1,41 +1,34 @@
 package com.joutio.theme.domain.port.out;
 
-import com.joutio.theme.domain.model.QuestionReport;
-import com.joutio.theme.domain.model.QuestionReportCount;
-import com.joutio.theme.domain.model.QuestionReportSort;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
 import com.joutio.theme.domain.model.QuestionReportStatus;
-import com.joutio.theme.domain.model.QuestionReportSummaryFilter;
-import com.joutio.theme.domain.model.QuestionReportSummaryPage;
+import com.joutio.theme.domain.query.QuestionReport;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.jmolecules.architecture.hexagonal.SecondaryPort;
 
+/** Read model des signalements ({@link QuestionReport}), tenu par {@code QuestionReportProjection}. */
+@SecondaryPort
 public interface QuestionReportRepositoryPort {
 
     void save(QuestionReport report);
 
-    Optional<QuestionReport> findById(String reportId);
+    Optional<QuestionReport> findById(QuestionReportIdentifier reportId);
 
-    List<QuestionReport> findByQuestionId(String questionId);
+    List<QuestionReport> findByQuestion(QuestionIdentifier questionId);
 
-    List<QuestionReport> findOpenByQuestionId(String questionId);
+    List<QuestionReport> findByQuestionAndStatus(QuestionIdentifier questionId, QuestionReportStatus status);
 
-    List<QuestionReportCount> findCountsByQuestionIds(List<String> questionIds);
+    List<QuestionReport> findByReporter(PlayerIdentifier reporterId);
 
-    QuestionReportSummaryPage findSummaryPage(QuestionReportSummaryFilter filter,
-                                              QuestionReportSort sort,
-                                              int page,
-                                              int size);
-
-    /**
-     * Signaleurs distincts d'une question depuis {@code since}, signalements ouverts ou clos sans
-     * modification, hors {@code excludedReporterId} (le signaleur de l'événement en cours, compté à part
-     * pour ne pas dépendre de l'ordre des handlers).
-     */
-    int countDistinctUnresolvedReportersSince(String questionId, Instant since, String excludedReporterId);
+    /** Les signalements de la question déposés depuis {@code since}. */
+    List<QuestionReport> findByQuestionSince(QuestionIdentifier questionId, Instant since);
 
     long countByStatus(QuestionReportStatus status);
 
-    long countDistinctQuestionIdByStatus(QuestionReportStatus status);
+    void delete(QuestionReportIdentifier reportId);
 }

@@ -1,13 +1,22 @@
 package com.joutio.theme.domain.port.out;
 
-import com.joutio.theme.domain.model.TopicModeration;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.query.TopicModeration;
 
 import java.util.Optional;
+import org.jmolecules.architecture.hexagonal.SecondaryPort;
 
-/** Port sortant - ce qui attend l'équipe de chaque sujet, read model de {@code TopicModerationAggregate}. */
+/** Read model de la modération des sujets ({@code topic_moderation}), versionné par ligne. */
+@SecondaryPort
 public interface TopicModerationRepositoryPort {
 
-    void save(TopicModeration moderation);
+    /** Écrit la modération et la renvoie à sa nouvelle version. */
+    TopicModeration save(TopicModeration moderation);
 
-    Optional<TopicModeration> findById(String topicId);
+    Optional<TopicModeration> find(TopicIdentifier topicId);
+
+    void delete(TopicIdentifier topicId);
+
+    /** Efface toutes les modérations (remise à zéro de la projection). */
+    void deleteAll();
 }

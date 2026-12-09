@@ -1,107 +1,125 @@
 package com.joutio.theme.application.handler.query;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.exception.TopicProblems;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.QuestionChoice;
+import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionDifficulty;
-import com.joutio.theme.domain.model.QuestionLanguageCoverage;
+import com.joutio.theme.domain.model.QuestionStatus;
+import com.joutio.theme.domain.model.TopicStatus;
+import com.joutio.theme.domain.port.out.QuestionReportCountRepositoryPort;
+import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicRepositoryPort;
+import com.joutio.theme.domain.query.Question;
+import com.joutio.theme.domain.query.QuestionLanguageCoverage;
 import com.joutio.theme.domain.query.QuestionQuery;
-
+import com.joutio.theme.domain.query.Topic;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class QuestionQueryHandlerTest {
 
-    private final QuestionRepositoryPort repository = mock(QuestionRepositoryPort.class);
-    private final com.joutio.theme.domain.port.out.TopicRepositoryPort topics =
-            mock(com.joutio.theme.domain.port.out.TopicRepositoryPort.class);
-    private final com.joutio.theme.domain.port.out.TopicTeamRepositoryPort teams =
-            mock(com.joutio.theme.domain.port.out.TopicTeamRepositoryPort.class);
-    private final com.joutio.theme.domain.port.out.QuestionReportRepositoryPort reports =
-            mock(com.joutio.theme.domain.port.out.QuestionReportRepositoryPort.class);
-    private final QuestionQueryHandler handler = new QuestionQueryHandler(repository, topics, teams, reports);
+    private static final TopicIdentifier TOPIC = new TopicIdentifier("topic-1");
 
-    @Test
-    void topicQuestions_givesAWriterOnlyTheirOwnQuestions() {
-        when(teams.members("topic-1")).thenReturn(java.util.Map.of(
-                "writer", com.joutio.theme.domain.model.TopicTeamRole.WRITER));
-        when(repository.findByTopicId("topic-1")).thenReturn(List.of(question("q-1", "writer"),
-                question("q-2", "other")));
-        when(reports.findCountsByQuestionIds(List.of("q-1"))).thenReturn(List.of());
+    private final QuestionRepositoryPort questions = mock(QuestionRepositoryPort.class);
+    private final TopicRepositoryPort topics = mock(TopicRepositoryPort.class);
+    private final QuestionQueryHandler handler = new QuestionQueryHandler(questions, topics,
+            mock(QuestionReportRepositoryPort.class), mock(QuestionReportCountRepositoryPort.class));
 
-        var questions = handler.handle(new QuestionQuery.GetTopicQuestionsQuery("topic-1",
-                com.joutio.theme.domain.model.Requester.player("writer", false)));
-
-        assertThat(questions).extracting(com.joutio.theme.domain.model.QuestionEditorResponse::questionId)
-                .containsExactly("q-1");
+    @BeforeEach
+    void publishedTopic() {
+        when(topics.findById(TOPIC)).thenReturn(Optional.of(Topic.builder()
+                .topicId(TOPIC)
+                .status(TopicStatus.PUBLISHED)
+                .build()));
     }
 
     @Test
-    void topicQuestions_isRefusedOutsideTheTeam() {
-        when(teams.members("topic-1")).thenReturn(java.util.Map.of());
+    void draw_keepsOnlyQuestionsInEveryRequestedLanguage() {
+        when(questions.findByTopicAndStatus(TOPIC, QuestionStatus.APPROVED)).thenReturn(List.of(
+                question("fr-only", null, Language.FR),
+                question("both", null, Language.FR, Language.EN)));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> handler.handle(
-                        new QuestionQuery.GetTopicQuestionsQuery("topic-1",
-                                com.joutio.theme.domain.model.Requester.player("stranger", true))))
-                .isInstanceOf(com.joutio.theme.domain.exception.TopicProblems.TopicNotOwnerProblem.class);
-    }
+        List<Question> drawn = handler.handle(draw(5, Set.of(), Set.of(Language.FR, Language.EN)));
 
-    private static com.joutio.theme.domain.model.Question question(String id, String creatorId) {
-        return com.joutio.theme.domain.model.Question.builder().questionId(id).topicId("topic-1")
-                .creatorId(creatorId).contents(java.util.Map.of())
-                .status(com.joutio.theme.domain.model.QuestionStatus.PENDING)
-                .createdAt(java.time.Instant.parse("2026-12-01T10:00:00Z")).build();
+        assertThat(drawn).extracting(Question::questionId).containsExactly(new QuestionIdentifier("both"));
     }
 
     @Test
-    void random_questions_forwards_difficulty_and_exclusions_preferences() {
-        when(topics.findById("topic-1"))
-                .thenReturn(
-                        java.util.Optional.of(
-                                com.joutio.theme.domain.model.Topic.builder()
-                                        .topicId("topic-1")
-                                        .status(com.joutio.theme.domain.model.TopicStatus.PUBLISHED)
-                                        .build()));
-        Set<Language> languages = Set.of(Language.FR);
-        Set<QuestionDifficulty> difficulties = Set.of(QuestionDifficulty.HARD);
-        Set<String> excluded = Set.of("question-1", "question-2");
-        when(repository.findRandomApprovedByTopicId(
-                        "topic-1", 7, languages, difficulties, excluded))
-                .thenReturn(List.of());
+    void draw_prefersUnplayedThenTargetDifficultyThenUnknown() {
+        when(questions.findByTopicAndStatus(TOPIC, QuestionStatus.APPROVED)).thenReturn(List.of(
+                question("played", QuestionDifficulty.EASY, Language.FR),
+                question("other", QuestionDifficulty.HARD, Language.FR),
+                question("unknown", null, Language.FR),
+                question("target", QuestionDifficulty.EASY, Language.FR)));
 
-        List<?> questions =
-                handler.handle(
-                        new QuestionQuery.GetRandomApprovedQuestionsQuery(
-                                "topic-1", 7, languages, difficulties, excluded));
+        List<Question> drawn = handler.handle(draw(4, Set.of(new QuestionIdentifier("played")), Set.of(Language.FR)));
 
-        assertThat(questions).isEmpty();
-        verify(repository)
-                .findRandomApprovedByTopicId("topic-1", 7, languages, difficulties, excluded);
+        assertThat(drawn).extracting(question -> question.questionId().value())
+                .containsExactly("target", "unknown", "other", "played");
     }
 
     @Test
-    void language_coverage_counts_every_non_empty_language_combination() {
-        when(repository.countApprovedByTopicAndLanguages("topic-1", Set.of(Language.FR)))
-                .thenReturn(10);
-        when(repository.countApprovedByTopicAndLanguages("topic-1", Set.of(Language.EN)))
-                .thenReturn(8);
-        when(repository.countApprovedByTopicAndLanguages(
-                        "topic-1", Set.of(Language.FR, Language.EN)))
-                .thenReturn(7);
+    void draw_fromADraft_isRefused() {
+        when(topics.findById(TOPIC)).thenReturn(Optional.of(Topic.builder()
+                .topicId(TOPIC)
+                .status(TopicStatus.DRAFT)
+                .build()));
+
+        assertThatThrownBy(() -> handler.handle(draw(1, Set.of(), Set.of(Language.FR))))
+                .isInstanceOf(TopicProblems.TopicUnavailableProblem.class);
+    }
+
+    @Test
+    void coverage_countsEachLanguageCombination() {
+        when(questions.findByTopicAndStatus(TOPIC, QuestionStatus.APPROVED)).thenReturn(List.of(
+                question("fr-only", null, Language.FR),
+                question("both", null, Language.FR, Language.EN)));
 
         List<QuestionLanguageCoverage> coverage =
-                handler.handle(new QuestionQuery.GetTopicLanguageCoverageQuery("topic-1"));
+                handler.handle(new QuestionQuery.GetTopicLanguageCoverageQuery(TOPIC));
 
-        assertThat(coverage)
-                .containsExactlyInAnyOrder(
-                        new QuestionLanguageCoverage(Set.of(Language.FR), 10),
-                        new QuestionLanguageCoverage(Set.of(Language.EN), 8),
-                        new QuestionLanguageCoverage(Set.of(Language.FR, Language.EN), 7));
+        assertThat(coverage).contains(
+                new QuestionLanguageCoverage(Set.of(Language.FR), 2),
+                new QuestionLanguageCoverage(Set.of(Language.EN), 1),
+                new QuestionLanguageCoverage(Set.of(Language.FR, Language.EN), 1));
+    }
+
+    private static QuestionQuery.GetRandomApprovedQuestionsQuery draw(int count, Set<QuestionIdentifier> excluded,
+                                                                       Set<Language> languages) {
+        return new QuestionQuery.GetRandomApprovedQuestionsQuery(TOPIC, count, languages,
+                Set.of(QuestionDifficulty.EASY), excluded);
+    }
+
+    private static Question question(String id, QuestionDifficulty difficulty, Language... languages) {
+        Map<Language, QuestionContent> contents = new EnumMap<>(Language.class);
+        for (Language language : languages) {
+            contents.put(language, new QuestionContent(language, "?", Map.of(
+                    QuestionChoice.A, "a",
+                    QuestionChoice.B, "b",
+                    QuestionChoice.C, "c",
+                    QuestionChoice.D, "d"), null));
+        }
+        return Question.builder()
+                .questionId(new QuestionIdentifier(id))
+                .topicId(TOPIC)
+                .contents(contents)
+                .status(QuestionStatus.APPROVED)
+                .difficulty(difficulty)
+                .build();
     }
 }

@@ -1,8 +1,7 @@
 package com.joutio.theme.domain.model;
 
-/** Résultat idempotent d'un signalement : identifiant du signalement et création effective. */
-public record QuestionReportResult(
-        String reportId,
-        boolean created
-) {
+import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
+
+/** Résultat idempotent d'un signalement : son identifiant, et s'il vient d'être créé. */
+public record QuestionReportResult(QuestionReportIdentifier reportId, boolean created) {
 }

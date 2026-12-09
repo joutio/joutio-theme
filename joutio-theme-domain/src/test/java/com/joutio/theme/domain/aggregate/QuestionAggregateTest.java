@@ -1,262 +1,265 @@
 package com.joutio.theme.domain.aggregate;
 
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
-import com.joutio.axon.test.JoutioAxonMatchers;
 import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.event.QuestionEvent;
 import com.joutio.theme.domain.exception.QuestionProblems;
 import com.joutio.theme.domain.exception.TopicProblems;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionChoice;
 import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionDifficulty;
-import com.joutio.theme.domain.model.QuestionPatch;
-import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicTeamRole;
-import com.joutio.theme.domain.port.out.TopicTeamRepositoryPort;
-import org.axonframework.eventhandling.EventMessage;
+import org.axonframework.commandhandling.CommandHandler;
+import org.axonframework.modelling.command.Repository;
 import org.axonframework.test.aggregate.AggregateTestFixture;
-import org.hamcrest.Matcher;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
-import java.util.function.Predicate;
 
-/** {@link QuestionAggregate} : création, modification par correctif, statuts et droits de l'équipe. */
 class QuestionAggregateTest {
 
-    private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
-    private static final String QUESTION_ID = "q-1";
-    private static final String TOPIC_ID = "topic-1";
-    private static final String CREATOR = "creator";
-    private static final String AUTHOR = "writer";
-    private static final String MANAGER = "manager";
+    private static final Instant NOW = Instant.parse("2026-12-09T10:00:00Z");
+    private static final QuestionIdentifier QUESTION = new QuestionIdentifier("question-1");
+    private static final TopicIdentifier TOPIC = new TopicIdentifier("topic-1");
+    private static final PlayerIdentifier AUTHOR = new PlayerIdentifier("author");
+    private static final PlayerIdentifier MANAGER = new PlayerIdentifier("manager");
+    private static final Requester AUTHOR_PLAYER = Requester.player(AUTHOR, false);
+    private static final Requester MANAGER_PLAYER = Requester.player(MANAGER, false);
+    private static final QuestionContent FRENCH = content(Language.FR, "Capitale de la France ?");
 
     private final AggregateTestFixture<QuestionAggregate> fixture =
             new AggregateTestFixture<>(QuestionAggregate.class);
-    private final TopicTeamRepositoryPort teams = mock(TopicTeamRepositoryPort.class);
 
-    @BeforeEach
-    void setUp() {
-        when(teams.members(TOPIC_ID)).thenReturn(Map.of(CREATOR, TopicTeamRole.CREATOR,
-                AUTHOR, TopicTeamRole.WRITER, MANAGER, TopicTeamRole.ADMIN));
-        fixture.registerInjectableResource(teams);
+    /** Ce que fait {@code QuestionCommandHandler} : il lit le rôle du demandeur et le donne à l'agrégat. */
+    static final class TeamRoles {
+
+        private final Repository<QuestionAggregate> questions;
+        private final Map<PlayerIdentifier, TopicTeamRole> roles;
+
+        TeamRoles(Repository<QuestionAggregate> questions, Map<PlayerIdentifier, TopicTeamRole> roles) {
+            this.questions = questions;
+            this.roles = roles;
+        }
+
+        @CommandHandler
+        void handle(QuestionCommand.CreateQuestionCommand command) throws Exception {
+            TopicTeamRole role = roles.get(command.requester().playerId());
+            questions.newInstance(() -> new QuestionAggregate(command, role));
+        }
+
+        @CommandHandler
+        void handle(QuestionCommand.UpdateQuestionContentCommand command) {
+            TopicTeamRole role = roles.get(command.requester().playerId());
+            questions.load(command.questionId().value()).execute(question -> question.updateContent(command, role));
+        }
+
+        @CommandHandler
+        void handle(QuestionCommand.UpdateQuestionCorrectAnswerCommand command) {
+            TopicTeamRole role = roles.get(command.requester().playerId());
+            questions.load(command.questionId().value())
+                    .execute(question -> question.updateCorrectAnswer(command, role));
+        }
+
+        @CommandHandler
+        void handle(QuestionCommand.ApproveQuestionCommand command) {
+            TopicTeamRole role = roles.get(command.requester().playerId());
+            questions.load(command.questionId().value()).execute(question -> question.approve(command, role));
+        }
+
+        @CommandHandler
+        void handle(QuestionCommand.ReinstateQuestionCommand command) {
+            TopicTeamRole role = roles.get(command.requester().playerId());
+            questions.load(command.questionId().value()).execute(question -> question.reinstate(command, role));
+        }
+
+        @CommandHandler
+        void handle(QuestionCommand.ArchiveQuestionCommand command) {
+            TopicTeamRole role = roles.get(command.requester().playerId());
+            questions.load(command.questionId().value()).execute(question -> question.archive(command, role));
+        }
+
+        @CommandHandler
+        void handle(QuestionCommand.DeleteQuestionCommand command) {
+            TopicTeamRole role = roles.get(command.requester().playerId());
+            questions.load(command.questionId().value()).execute(question -> question.delete(command, role));
+        }
+    }
+
+    QuestionAggregateTest() {
+        Map<PlayerIdentifier, TopicTeamRole> roles = Map.of(
+                AUTHOR, TopicTeamRole.WRITER,
+                MANAGER, TopicTeamRole.CREATOR);
+        fixture.registerAnnotatedCommandHandler(new TeamRoles(fixture.getRepository(), roles));
     }
 
     @Test
-    void create_byAMember_appliesCreatedEvent() {
+    void create_byAWriter_addsAPendingQuestion() {
         fixture.givenNoPriorActivity()
-                .when(new QuestionCommand.CreateQuestionCommand(QUESTION_ID, Requester.player(AUTHOR, false),
-                        TOPIC_ID, Map.of(Language.FR, french("Capitale ?")), QuestionChoice.A, ""))
-                .expectEventsMatching(single(QuestionEvent.QuestionCreatedEvent.class,
-                        e -> AUTHOR.equals(e.creatorId()) && e.imageUrl() == null
-                                && e.contents().containsKey(Language.FR)));
+                .when(create(AUTHOR_PLAYER))
+                .expectEvents(created());
     }
 
     @Test
-    void create_byAStranger_rejects() {
+    void create_byAStranger_isRejected() {
         fixture.givenNoPriorActivity()
-                .when(new QuestionCommand.CreateQuestionCommand(QUESTION_ID, Requester.player("stranger", true),
-                        TOPIC_ID, Map.of(Language.FR, french("Capitale ?")), QuestionChoice.A, null))
+                .when(create(Requester.player(new PlayerIdentifier("stranger"), true)))
                 .expectException(TopicProblems.TopicNotOwnerProblem.class);
     }
 
     @Test
-    void create_withThreeAnswers_rejects() {
-        QuestionContent content = new QuestionContent(Language.FR, "Capitale ?",
-                Map.of(QuestionChoice.A, "Paris", QuestionChoice.B, "Lyon", QuestionChoice.C, "Nice"), null);
+    void create_withThreeAnswers_isRejected() {
+        QuestionContent incomplete = new QuestionContent(Language.FR, "?", Map.of(
+                QuestionChoice.A, "a",
+                QuestionChoice.B, "b",
+                QuestionChoice.C, "c"), null);
         fixture.givenNoPriorActivity()
-                .when(new QuestionCommand.CreateQuestionCommand(QUESTION_ID, Requester.system(), TOPIC_ID,
-                        Map.of(Language.FR, content), QuestionChoice.A, null))
+                .when(new QuestionCommand.CreateQuestionCommand(QUESTION, AUTHOR_PLAYER, TOPIC,
+                        Map.of(Language.FR, incomplete), QuestionChoice.A, null, NOW))
                 .expectException(QuestionProblems.QuestionAnswersInvalidProblem.class);
     }
 
     @Test
-    void edit_addsATranslationAndKeepsTheOthers() {
+    void updateContent_newLanguage_isAdded() {
+        QuestionContent english = content(Language.EN, "Capital of France?");
         fixture.given(created())
-                .when(new QuestionCommand.EditQuestionCommand(QUESTION_ID, Requester.player(AUTHOR, false),
-                        new QuestionPatch(Map.of(Language.EN, QuestionPatch.Content.of(english())), null, null)))
-                .expectEventsMatching(single(QuestionEvent.QuestionEditedEvent.class,
-                        e -> e.contents().keySet().equals(java.util.Set.of(Language.FR, Language.EN))
-                                && e.correctAnswer() == QuestionChoice.A));
+                .when(new QuestionCommand.UpdateQuestionContentCommand(QUESTION, AUTHOR_PLAYER, english, NOW))
+                .expectEvents(new QuestionEvent.QuestionContentUpdatedEvent(QUESTION, TOPIC, english, AUTHOR, NOW));
     }
 
     @Test
-    void edit_changesOnlyTheTextOfALanguage() {
+    void updateContent_unchanged_isANoOp() {
         fixture.given(created())
-                .when(new QuestionCommand.EditQuestionCommand(QUESTION_ID, Requester.player(AUTHOR, false),
-                        new QuestionPatch(Map.of(Language.FR, new QuestionPatch.Content("Ville ?", null, null)),
-                                null, null)))
-                .expectEventsMatching(single(QuestionEvent.QuestionEditedEvent.class,
-                        e -> "Ville ?".equals(e.contents().get(Language.FR).text())
-                                && e.contents().get(Language.FR).answers().size() == 4));
-    }
-
-    @Test
-    void edit_aNewLanguageWithoutAnswers_rejects() {
-        fixture.given(created())
-                .when(new QuestionCommand.EditQuestionCommand(QUESTION_ID, Requester.player(AUTHOR, false),
-                        new QuestionPatch(Map.of(Language.EN, new QuestionPatch.Content("Capital?", null, null)),
-                                null, null)))
-                .expectException(QuestionProblems.QuestionAnswersInvalidProblem.class);
-    }
-
-    @Test
-    void edit_withoutChange_emitsNothing() {
-        fixture.given(created())
-                .when(new QuestionCommand.EditQuestionCommand(QUESTION_ID, Requester.player(AUTHOR, false),
-                        new QuestionPatch(Map.of(Language.FR, new QuestionPatch.Content("Capitale ?", null, null)), QuestionChoice.A, null)))
+                .when(new QuestionCommand.UpdateQuestionContentCommand(QUESTION, AUTHOR_PLAYER, FRENCH, NOW))
                 .expectNoEvents();
     }
 
     @Test
-    void edit_withAnImageUrlTooLong_rejects() {
-        fixture.given(created())
-                .when(new QuestionCommand.EditQuestionCommand(QUESTION_ID, Requester.system(),
-                        new QuestionPatch(null, null, "x".repeat(2000))))
-                .expectException(QuestionProblems.QuestionImageUrlTooLongProblem.class);
-    }
-
-    @Test
-    void edit_byTheAuthorOfAnApprovedQuestion_rejects() {
-        fixture.given(created(), status(QuestionStatus.APPROVED, QuestionStatus.PENDING))
-                .when(new QuestionCommand.EditQuestionCommand(QUESTION_ID, Requester.player(AUTHOR, true),
-                        new QuestionPatch(null, QuestionChoice.B, null)))
+    void updateContent_ofAnApprovedQuestion_byItsWriter_isRejected() {
+        fixture.given(created(), approved())
+                .when(new QuestionCommand.UpdateQuestionContentCommand(QUESTION, AUTHOR_PLAYER,
+                        content(Language.FR, "Autre ?"), NOW))
                 .expectException(TopicProblems.TopicNotOwnerProblem.class);
     }
 
     @Test
-    void edit_byAPremiumManagerOfAnApprovedQuestion_applies() {
-        fixture.given(created(), status(QuestionStatus.APPROVED, QuestionStatus.PENDING))
-                .when(new QuestionCommand.EditQuestionCommand(QUESTION_ID, Requester.player(MANAGER, true),
-                        new QuestionPatch(null, QuestionChoice.B, null)))
-                .expectEventsMatching(single(QuestionEvent.QuestionEditedEvent.class,
-                        e -> e.correctAnswer() == QuestionChoice.B));
+    void updateCorrectAnswer_recordsTheAnswer() {
+        fixture.given(created())
+                .when(new QuestionCommand.UpdateQuestionCorrectAnswerCommand(QUESTION, MANAGER_PLAYER,
+                        QuestionChoice.B, NOW))
+                .expectEvents(new QuestionEvent.QuestionCorrectAnswerUpdatedEvent(QUESTION, TOPIC, QuestionChoice.B,
+                        MANAGER, NOW));
     }
 
     @Test
-    void approve_isForManagers() {
+    void approve_byAManager_approves() {
         fixture.given(created())
-                .when(new QuestionCommand.ApproveQuestionCommand(QUESTION_ID, Requester.player(AUTHOR, true)))
+                .when(new QuestionCommand.ApproveQuestionCommand(QUESTION, MANAGER_PLAYER, NOW))
+                .expectEvents(approved());
+    }
+
+    @Test
+    void approve_byAWriter_isRejected() {
+        fixture.given(created())
+                .when(new QuestionCommand.ApproveQuestionCommand(QUESTION, AUTHOR_PLAYER, NOW))
                 .expectException(TopicProblems.TopicNotOwnerProblem.class);
-        fixture.given(created())
-                .when(new QuestionCommand.ApproveQuestionCommand(QUESTION_ID, Requester.player(CREATOR, false)))
-                .expectEventsMatching(single(QuestionEvent.QuestionStatusChangedEvent.class,
-                        e -> e.status() == QuestionStatus.APPROVED && e.previousStatus() == QuestionStatus.PENDING
-                                && TOPIC_ID.equals(e.topicId())));
     }
 
     @Test
-    void reject_carriesItsReason_thenResubmitReturnsToPending() {
-        fixture.given(created())
-                .when(new QuestionCommand.RejectQuestionCommand(QUESTION_ID, Requester.player(CREATOR, false),
-                        "Faux"))
-                .expectEventsMatching(single(QuestionEvent.QuestionStatusChangedEvent.class,
-                        e -> e.status() == QuestionStatus.REJECTED && "Faux".equals(e.reason())));
-        fixture.given(created(), status(QuestionStatus.REJECTED, QuestionStatus.PENDING))
-                .when(new QuestionCommand.ResubmitQuestionCommand(QUESTION_ID, Requester.player(AUTHOR, false)))
-                .expectEventsMatching(single(QuestionEvent.QuestionStatusChangedEvent.class,
-                        e -> e.status() == QuestionStatus.PENDING));
+    void approve_twice_isRejected() {
+        fixture.given(created(), approved())
+                .when(new QuestionCommand.ApproveQuestionCommand(QUESTION, MANAGER_PLAYER, NOW))
+                .expectException(QuestionProblems.QuestionAlreadyApprovedProblem.class);
     }
 
     @Test
-    void suspend_appliesToAnApprovedQuestionOnly() {
-        fixture.given(created(), status(QuestionStatus.APPROVED, QuestionStatus.PENDING))
+    void suspend_approvedQuestion_bySystem_suspends() {
+        fixture.given(created(), approved())
                 .when(suspend(NOW))
-                .expectEventsMatching(single(QuestionEvent.QuestionStatusChangedEvent.class,
-                        e -> e.status() == QuestionStatus.SUSPENDED
-                                && e.suspensionReason() == QuestionSuspensionReason.AUTO_REPORT_THRESHOLD));
+                .expectEvents(new QuestionEvent.QuestionSuspendedEvent(QUESTION, TOPIC,
+                        QuestionSuspensionReason.AUTO_REPORT_THRESHOLD, "3 signalements", Requester.system().playerId(),
+                        NOW));
+    }
+
+    @Test
+    void suspend_pendingQuestion_isANoOp() {
         fixture.given(created())
                 .when(suspend(NOW))
                 .expectNoEvents();
     }
 
     @Test
-    void suspend_ignoresAReportOlderThanTheLastReinstatement() {
+    void suspend_forAReportBeforeTheLastReinstatement_isANoOp() {
         Instant reinstatedAt = NOW.plusSeconds(60);
-        fixture.given(created(), status(QuestionStatus.APPROVED, QuestionStatus.PENDING),
-                        status(QuestionStatus.SUSPENDED, QuestionStatus.APPROVED),
-                        new QuestionEvent.QuestionStatusChangedEvent(QUESTION_ID, TOPIC_ID, QuestionStatus.APPROVED,
-                                QuestionStatus.SUSPENDED, null, null, null, CREATOR, reinstatedAt))
+        fixture.given(created(), approved(), suspended(),
+                        new QuestionEvent.QuestionReinstatedEvent(QUESTION, TOPIC, null, MANAGER, reinstatedAt))
                 .when(suspend(NOW))
                 .expectNoEvents();
     }
 
     @Test
-    void suspend_isForStaff() {
-        fixture.given(created(), status(QuestionStatus.APPROVED, QuestionStatus.PENDING))
-                .when(new QuestionCommand.SuspendQuestionCommand(QUESTION_ID, Requester.player(CREATOR, true),
-                        QuestionSuspensionReason.AUTO_REPORT_THRESHOLD, null, null))
-                .expectException(TopicProblems.TopicNotOwnerProblem.class);
+    void reinstate_suspendedQuestion_approvesItAgain() {
+        fixture.given(created(), approved(), suspended())
+                .when(new QuestionCommand.ReinstateQuestionCommand(QUESTION, MANAGER_PLAYER, "ok", NOW))
+                .expectEvents(new QuestionEvent.QuestionReinstatedEvent(QUESTION, TOPIC, "ok", MANAGER, NOW));
     }
 
     @Test
-    void reinstate_archive_andRestore() {
-        fixture.given(created(), status(QuestionStatus.SUSPENDED, QuestionStatus.APPROVED))
-                .when(new QuestionCommand.ReinstateQuestionCommand(QUESTION_ID, Requester.player(CREATOR, false),
-                        "Corrigée"))
-                .expectEventsMatching(single(QuestionEvent.QuestionStatusChangedEvent.class,
-                        e -> e.status() == QuestionStatus.APPROVED && "Corrigée".equals(e.note())));
+    void archive_tooLongNote_isRejected() {
         fixture.given(created())
-                .when(new QuestionCommand.ArchiveQuestionCommand(QUESTION_ID, Requester.player(AUTHOR, false), null))
-                .expectEventsMatching(single(QuestionEvent.QuestionStatusChangedEvent.class,
-                        e -> e.status() == QuestionStatus.ARCHIVED));
-        fixture.given(created(), status(QuestionStatus.ARCHIVED, QuestionStatus.PENDING))
-                .when(new QuestionCommand.RestoreQuestionCommand(QUESTION_ID, Requester.player(CREATOR, false), null))
-                .expectEventsMatching(single(QuestionEvent.QuestionStatusChangedEvent.class,
-                        e -> e.status() == QuestionStatus.PENDING));
+                .when(new QuestionCommand.ArchiveQuestionCommand(QUESTION, MANAGER_PLAYER, "x".repeat(501), NOW))
+                .expectException(QuestionProblems.QuestionNoteTooLongProblem.class);
     }
 
     @Test
-    void updateDifficulty_isIdempotent() {
-        fixture.given(created(), new QuestionEvent.QuestionDifficultyUpdatedEvent(QUESTION_ID,
+    void delete_byItsWriter_whilePending_deletes() {
+        fixture.given(created())
+                .when(new QuestionCommand.DeleteQuestionCommand(QUESTION, AUTHOR_PLAYER, NOW))
+                .expectEvents(new QuestionEvent.QuestionDeletedEvent(QUESTION, TOPIC, AUTHOR, NOW));
+    }
+
+    @Test
+    void updateDifficulty_unchanged_isANoOp() {
+        fixture.given(created(), new QuestionEvent.QuestionDifficultyUpdatedEvent(QUESTION, TOPIC,
                         QuestionDifficulty.EASY, NOW))
-                .when(new QuestionCommand.UpdateQuestionDifficultyCommand(QUESTION_ID, QuestionDifficulty.EASY))
+                .when(new QuestionCommand.UpdateQuestionDifficultyCommand(QUESTION, QuestionDifficulty.EASY, NOW))
                 .expectNoEvents();
     }
 
-    @Test
-    void delete_marksTheAggregateDeleted() {
-        fixture.given(created())
-                .when(new QuestionCommand.DeleteQuestionCommand(QUESTION_ID, Requester.system()))
-                .expectEventsMatching(single(QuestionEvent.QuestionDeletedEvent.class, e -> true))
-                .expectMarkedDeleted();
+    private static QuestionCommand.CreateQuestionCommand create(Requester requester) {
+        return new QuestionCommand.CreateQuestionCommand(QUESTION, requester, TOPIC, Map.of(Language.FR, FRENCH),
+                QuestionChoice.A, null, NOW);
     }
 
     private static QuestionCommand.SuspendQuestionCommand suspend(Instant reportedAt) {
-        return new QuestionCommand.SuspendQuestionCommand(QUESTION_ID, Requester.system(),
-                QuestionSuspensionReason.AUTO_REPORT_THRESHOLD, "3 signalements", reportedAt);
+        return new QuestionCommand.SuspendQuestionCommand(QUESTION, Requester.system(),
+                QuestionSuspensionReason.AUTO_REPORT_THRESHOLD, "3 signalements", reportedAt, NOW);
     }
 
     private static QuestionEvent.QuestionCreatedEvent created() {
-        return new QuestionEvent.QuestionCreatedEvent(QUESTION_ID, TOPIC_ID,
-                Map.of(Language.FR, french("Capitale ?")), QuestionChoice.A, null, AUTHOR, NOW);
+        return new QuestionEvent.QuestionCreatedEvent(QUESTION, TOPIC, Map.of(Language.FR, FRENCH), QuestionChoice.A,
+                null, AUTHOR, NOW);
     }
 
-    private static QuestionEvent.QuestionStatusChangedEvent status(QuestionStatus status, QuestionStatus previous) {
-        return new QuestionEvent.QuestionStatusChangedEvent(QUESTION_ID, TOPIC_ID, status, previous, null, null,
-                null, CREATOR, NOW);
+    private static QuestionEvent.QuestionApprovedEvent approved() {
+        return new QuestionEvent.QuestionApprovedEvent(QUESTION, TOPIC, MANAGER, NOW);
     }
 
-    private static QuestionContent french(String text) {
-        return new QuestionContent(Language.FR, text, Map.of(QuestionChoice.A, "Paris", QuestionChoice.B, "Lyon",
-                QuestionChoice.C, "Nice", QuestionChoice.D, "Lille"), null);
+    private static QuestionEvent.QuestionSuspendedEvent suspended() {
+        return new QuestionEvent.QuestionSuspendedEvent(QUESTION, TOPIC,
+                QuestionSuspensionReason.AUTO_REPORT_THRESHOLD, null, Requester.system().playerId(), NOW);
     }
 
-    private static QuestionContent english() {
-        return new QuestionContent(Language.EN, "Capital?", Map.of(QuestionChoice.A, "Paris", QuestionChoice.B,
-                "Lyon", QuestionChoice.C, "Nice", QuestionChoice.D, "Lille"), null);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <E> Matcher<? extends List<? super EventMessage<?>>> single(Class<E> type, Predicate<E> predicate) {
-        return JoutioAxonMatchers.singlePayloadMatching(type, e -> predicate.test((E) e));
+    private static QuestionContent content(Language language, String text) {
+        return new QuestionContent(language, text, Map.of(
+                QuestionChoice.A, "Paris",
+                QuestionChoice.B, "Lyon",
+                QuestionChoice.C, "Lille",
+                QuestionChoice.D, "Nice"), null);
     }
 }

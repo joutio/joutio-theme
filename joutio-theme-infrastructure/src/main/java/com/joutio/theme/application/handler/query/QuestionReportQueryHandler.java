@@ -1,27 +1,30 @@
 package com.joutio.theme.application.handler.query;
 
-import com.joutio.theme.domain.exception.QuestionReportProblems;
 import com.joutio.theme.domain.exception.TopicProblems;
-import com.joutio.theme.domain.model.QuestionEditorResponse;
-import com.joutio.theme.domain.model.QuestionReport;
-import com.joutio.theme.domain.model.QuestionReportCount;
-import com.joutio.theme.domain.model.QuestionReportSort;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionReportStatus;
-import com.joutio.theme.domain.model.QuestionReportSummaryFilter;
-import com.joutio.theme.domain.model.QuestionReportThread;
-import com.joutio.theme.domain.model.ReportedQuestion;
+import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.TopicTeamRole;
+import com.joutio.theme.domain.port.out.QuestionReportCountRepositoryPort;
 import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicTeamRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicRepositoryPort;
+import com.joutio.theme.domain.query.EditorQuestion;
+import com.joutio.theme.domain.query.Question;
+import com.joutio.theme.domain.query.QuestionReport;
+import com.joutio.theme.domain.query.QuestionReportCount;
 import com.joutio.theme.domain.query.QuestionReportQuery;
+import com.joutio.theme.domain.query.QuestionReportStats;
+import com.joutio.theme.domain.query.QuestionReportThread;
+import com.joutio.theme.domain.query.ReportedQuestion;
 import org.axonframework.queryhandling.QueryHandler;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+import java.util.Optional;
 
 @Component
 public class QuestionReportQueryHandler {
@@ -29,65 +32,67 @@ public class QuestionReportQueryHandler {
     /** Au-delà, l'équipe traite d'abord les questions signalées le plus récemment. */
     static final int MAX_REPORTED_QUESTIONS = 100;
 
-    private final QuestionReportRepositoryPort reportRepository;
+    private final QuestionReportRepositoryPort reports;
+    private final QuestionReportCountRepositoryPort reportCounts;
     private final QuestionRepositoryPort questions;
-    private final TopicTeamRepositoryPort teams;
+    private final TopicRepositoryPort topics;
 
-    public QuestionReportQueryHandler(QuestionReportRepositoryPort reportRepository, QuestionRepositoryPort questions,
-                                      TopicTeamRepositoryPort teams) {
-        this.reportRepository = reportRepository;
+    public QuestionReportQueryHandler(QuestionReportRepositoryPort reports,
+                                      QuestionReportCountRepositoryPort reportCounts,
+                                      QuestionRepositoryPort questions,
+                                      TopicRepositoryPort topics) {
+        this.reports = reports;
+        this.reportCounts = reportCounts;
         this.questions = questions;
-        this.teams = teams;
+        this.topics = topics;
     }
 
     @QueryHandler
-    public QuestionReport handle(QuestionReportQuery.GetQuestionReportByIdQuery query) {
-        return reportRepository.findById(query.reportId())
-                .orElseThrow(() -> new QuestionReportProblems.QuestionReportNotFoundProblem(query.reportId()));
+    public @Nullable QuestionReport handle(QuestionReportQuery.GetQuestionReportQuery query) {
+        return reports.findById(query.reportId()).orElse(null);
+    }
+
+    @QueryHandler
+    public QuestionReportStats handle(QuestionReportQuery.GetQuestionReportStatsQuery query) {
+        return new QuestionReportStats(
+                reports.countByStatus(QuestionReportStatus.OPEN),
+                reportCounts.countOpen(),
+                questions.countByStatus(QuestionStatus.SUSPENDED),
+                questions.countByStatus(QuestionStatus.ARCHIVED));
     }
 
     /** Les questions du sujet avec un signalement ouvert, la plus récemment signalée d'abord. */
     @QueryHandler
     public List<ReportedQuestion> handle(QuestionReportQuery.GetReportedQuestionsQuery query) {
         requireManager(query.viewerId(), query.topicId());
-        return reportRepository.findSummaryPage(
-                        new QuestionReportSummaryFilter(QuestionReportStatus.OPEN, query.topicId(), null),
-                        QuestionReportSort.RECENT_REPORT, 0, MAX_REPORTED_QUESTIONS).content().stream()
-                .map(summary -> reported(summary.questionId()))
-                .filter(Objects::nonNull)
-                .toList();
+        List<ReportedQuestion> reported = new ArrayList<>();
+        for (QuestionReportCount count : reportCounts.findOpenByTopic(query.topicId(), MAX_REPORTED_QUESTIONS)) {
+            Optional<Question> question = questions.findById(count.questionId());
+            QuestionReportThread thread = QuestionReportThread.of(reports.findByQuestion(count.questionId()));
+            if (question.isPresent() && thread != null) {
+                reported.add(new ReportedQuestion(EditorQuestion.of(question.get(), count), thread));
+            }
+        }
+        return reported;
     }
 
     /** Le fil des signalements d'une question, {@code null} sans signalement. */
     @QueryHandler
     public @Nullable QuestionReportThread handle(QuestionReportQuery.GetQuestionReportThreadQuery query) {
-        QuestionReportThread thread = QuestionReportThread.of(reportRepository.findByQuestionId(query.questionId()));
+        QuestionReportThread thread = QuestionReportThread.of(reports.findByQuestion(query.questionId()));
         if (thread != null) {
             requireManager(query.viewerId(), thread.topicId());
         }
         return thread;
     }
 
-    private @Nullable ReportedQuestion reported(String questionId) {
-        List<QuestionReport> reports = reportRepository.findByQuestionId(questionId);
-        QuestionReportThread thread = QuestionReportThread.of(reports);
-        if (thread == null) {
-            return null;
-        }
-        int open = (int) reports.stream().filter(QuestionReport::open).count();
-        Instant last = reports.stream().map(QuestionReport::createdAt).filter(Objects::nonNull)
-                .max(Instant::compareTo).orElse(null);
-        return questions.findById(questionId)
-                .map(question -> new ReportedQuestion(QuestionEditorResponse.of(question,
-                        new QuestionReportCount(questionId, open, reports.size(), last)), thread))
-                .orElse(null);
-    }
-
     /** Réservée au créateur et aux administrateurs du sujet. */
-    private void requireManager(String viewerId, String topicId) {
-        TopicTeamRole role = teams.members(topicId).get(viewerId);
+    private void requireManager(PlayerIdentifier viewerId, TopicIdentifier topicId) {
+        TopicTeamRole role = topics.findById(topicId)
+                .map(topic -> topic.roleOf(viewerId))
+                .orElse(null);
         if (role != TopicTeamRole.CREATOR && role != TopicTeamRole.ADMIN) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId, viewerId);
+            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), viewerId.value());
         }
     }
 }

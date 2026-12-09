@@ -1,270 +1,325 @@
 package com.joutio.theme.domain.aggregate;
 
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
-import com.joutio.axon.test.JoutioAxonMatchers;
 import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.command.TopicCommand;
 import com.joutio.theme.domain.event.TopicEvent;
 import com.joutio.theme.domain.exception.QuestionProblems;
 import com.joutio.theme.domain.exception.TopicProblems;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicCategory;
-import com.joutio.theme.domain.model.TopicDetails;
-import com.joutio.theme.domain.model.TopicPatch;
-import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicTeamRole;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
+import com.joutio.theme.domain.model.TopicUnpublishReason;
+import org.axonframework.commandhandling.CommandHandler;
+import org.axonframework.modelling.command.Repository;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import org.axonframework.eventhandling.EventMessage;
-import org.hamcrest.Matcher;
-
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
-import java.util.function.Predicate;
 
-/** {@link TopicAggregate} : création, modification par correctif, états, équipe et droits. */
 class TopicAggregateTest {
 
-    private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
-    private static final String TOPIC_ID = "t-1";
-    private static final String OWNER = "creator-1";
-    private static final TopicDetails DETAILS = new TopicDetails(Map.of(Language.FR, "Cinéma"),
-            Map.of(Language.FR, "Tout le cinéma"), TopicCategory.MOVIES, null, null, null, Map.of(), false);
+    private static final Instant NOW = Instant.parse("2026-12-09T10:00:00Z");
+    private static final TopicIdentifier TOPIC = new TopicIdentifier("topic-1");
+    private static final PlayerIdentifier CREATOR = new PlayerIdentifier("creator");
+    private static final PlayerIdentifier MEMBER = new PlayerIdentifier("member");
+    private static final PlayerIdentifier STRANGER = new PlayerIdentifier("stranger");
+    private static final Requester CREATOR_PREMIUM = Requester.player(CREATOR, true);
+    private static final Requester CREATOR_FREE = Requester.player(CREATOR, false);
 
     private final AggregateTestFixture<TopicAggregate> fixture = new AggregateTestFixture<>(TopicAggregate.class);
-    private final QuestionRepositoryPort questions = mock(QuestionRepositoryPort.class);
+
+    /** Ce que fait {@code TopicCommandHandler} : il compte les questions jouables avant d'appeler l'agrégat. */
+    static final class PlayableQuestions {
+
+        private final Repository<TopicAggregate> topics;
+        private final int playable;
+
+        PlayableQuestions(Repository<TopicAggregate> topics, int playable) {
+            this.topics = topics;
+            this.playable = playable;
+        }
+
+        @CommandHandler
+        void handle(TopicCommand.PublishTopicCommand command) {
+            topics.load(command.topicId().value()).execute(topic -> topic.publish(command, playable));
+        }
+
+        @CommandHandler
+        void handle(TopicCommand.UnpublishTopicCommand command) {
+            topics.load(command.topicId().value()).execute(topic -> topic.unpublish(command, playable));
+        }
+    }
+
+    private void playable(int questions) {
+        fixture.registerAnnotatedCommandHandler(new PlayableQuestions(fixture.getRepository(), questions));
+    }
 
     @BeforeEach
-    void setUp() {
-        fixture.registerInjectableResource(questions);
+    void defaultPlayable() {
+        playable(7);
     }
 
     @Test
-    void create_appliesCreatedEventWithDetails() {
+    void create_recordsTheDraftAndItsCreator() {
         fixture.givenNoPriorActivity()
-                .when(create("Cinéma", false, Requester.player(OWNER, false)))
-                .expectEventsMatching(single(TopicEvent.TopicCreatedEvent.class,
-                        e -> OWNER.equals(e.creatorId()) && e.details().category() == TopicCategory.MOVIES
-                                && "Cinéma".equals(e.details().names().get(Language.FR))));
+                .when(create(Map.of(Language.FR, " Histoire "), false, CREATOR_FREE))
+                .expectEvents(created(Map.of(Language.FR, "Histoire"), false));
     }
 
     @Test
-    void create_withBlankName_rejects() {
+    void create_withoutFrenchName_isRejected() {
         fixture.givenNoPriorActivity()
-                .when(create("   ", false, Requester.player(OWNER, false)))
+                .when(create(Map.of(Language.EN, "History"), false, CREATOR_FREE))
                 .expectException(TopicProblems.TopicNameEmptyProblem.class);
     }
 
     @Test
-    void create_officialByAPlayer_rejects() {
+    void create_official_byAPlayer_isRejected() {
         fixture.givenNoPriorActivity()
-                .when(create("Cinéma", true, Requester.player(OWNER, true)))
+                .when(create(Map.of(Language.FR, "Histoire"), true, CREATOR_PREMIUM))
                 .expectException(TopicProblems.TopicNotOwnerProblem.class);
     }
 
     @Test
-    void edit_appliesOnlyTheChangedFieldsAndKeepsTheRest() {
+    void updateName_recordsTheLanguageName() {
         fixture.given(created())
-                .when(new TopicCommand.EditTopicCommand(TOPIC_ID, Requester.player(OWNER, false),
-                        new TopicPatch(Map.of(Language.EN, "Movies"), null, null, null, "https://b/1.webp", null,
-                                null)))
-                .expectEventsMatching(single(TopicEvent.TopicEditedEvent.class,
-                        e -> "Movies".equals(e.details().names().get(Language.EN))
-                                && "Cinéma".equals(e.details().names().get(Language.FR))
-                                && "https://b/1.webp".equals(e.details().bannerUrl())
-                                && "Tout le cinéma".equals(e.details().descriptions().get(Language.FR))));
+                .when(new TopicCommand.UpdateTopicNameCommand(TOPIC, CREATOR_FREE, Language.EN, "History", NOW))
+                .expectEvents(new TopicEvent.TopicNameUpdatedEvent(TOPIC, Language.EN, "History", CREATOR, NOW));
     }
 
     @Test
-    void edit_blankUrlClearsIt() {
-        fixture.given(created(), edited(new TopicDetails(DETAILS.names(), DETAILS.descriptions(), DETAILS.category(),
-                        null, null, "https://p/1.svg", Map.of(), false)))
-                .when(new TopicCommand.EditTopicCommand(TOPIC_ID, Requester.player(OWNER, false),
-                        new TopicPatch(null, null, null, null, null, "", null)))
-                .expectEventsMatching(single(TopicEvent.TopicEditedEvent.class,
-                        e -> e.details().pictogramUrl() == null));
-    }
-
-    @Test
-    void edit_withoutChange_emitsNothing() {
+    void updateName_unchanged_isANoOp() {
         fixture.given(created())
-                .when(new TopicCommand.EditTopicCommand(TOPIC_ID, Requester.player(OWNER, false),
-                        new TopicPatch(Map.of(Language.FR, "Cinéma"), null, TopicCategory.MOVIES, null, null, null,
-                                null)))
+                .when(new TopicCommand.UpdateTopicNameCommand(TOPIC, CREATOR_FREE, Language.FR, "Histoire", NOW))
                 .expectNoEvents();
     }
 
     @Test
-    void edit_byANonMember_rejects() {
+    void updateName_byAStranger_isRejected() {
         fixture.given(created())
-                .when(new TopicCommand.EditTopicCommand(TOPIC_ID, Requester.player("stranger", true),
-                        new TopicPatch(Map.of(Language.FR, "Autre"), null, null, null, null, null, null)))
+                .when(new TopicCommand.UpdateTopicNameCommand(TOPIC, Requester.player(STRANGER, true), Language.FR,
+                        "Autre", NOW))
                 .expectException(TopicProblems.TopicNotOwnerProblem.class);
     }
 
     @Test
-    void edit_byAnAdminWithoutPremium_rejects() {
-        fixture.given(created(), member("admin", TopicTeamRole.ADMIN))
-                .when(new TopicCommand.EditTopicCommand(TOPIC_ID, Requester.player("admin", false),
-                        new TopicPatch(Map.of(Language.FR, "Autre"), null, null, null, null, null, null)))
-                .expectException(TopicProblems.TopicNotOwnerProblem.class);
+    void updateDescription_blank_clearsIt() {
+        fixture.given(created(), new TopicEvent.TopicDescriptionUpdatedEvent(TOPIC, Language.FR, "Texte", CREATOR,
+                        NOW))
+                .when(new TopicCommand.UpdateTopicDescriptionCommand(TOPIC, CREATOR_FREE, Language.FR, " ", NOW))
+                .expectEvents(new TopicEvent.TopicDescriptionUpdatedEvent(TOPIC, Language.FR, null, CREATOR, NOW));
     }
 
     @Test
-    void edit_byAPremiumAdmin_applies() {
-        fixture.given(created(), member("admin", TopicTeamRole.ADMIN))
-                .when(new TopicCommand.EditTopicCommand(TOPIC_ID, Requester.player("admin", true),
-                        new TopicPatch(Map.of(Language.FR, "Autre"), null, null, null, null, null, null)))
-                .expectEventsMatching(single(TopicEvent.TopicEditedEvent.class,
-                        e -> "Autre".equals(e.details().names().get(Language.FR))));
-    }
-
-    @Test
-    void setOfficial_isStaffOnlyAndIdempotent() {
+    void updateImage_tooLong_isRejected() {
         fixture.given(created())
-                .when(new TopicCommand.SetTopicOfficialCommand(TOPIC_ID, Requester.player(OWNER, true), true))
-                .expectException(TopicProblems.TopicNotOwnerProblem.class);
-        fixture.given(created(), edited(DETAILS.withOfficial(true)))
-                .when(new TopicCommand.SetTopicOfficialCommand(TOPIC_ID, Requester.staff("admin-joutio"), true))
-                .expectNoEvents();
+                .when(new TopicCommand.UpdateTopicImageCommand(TOPIC, CREATOR_FREE, "x".repeat(1025), NOW))
+                .expectException(TopicProblems.TopicImageUrlTooLongProblem.class);
     }
 
     @Test
-    void publish_withEnoughQuestions_publishes() {
-        when(questions.countPlayableByTopicId(TOPIC_ID)).thenReturn(7);
+    void updateTitles_unknownTier_isRejected() {
         fixture.given(created())
-                .when(new TopicCommand.PublishTopicCommand(TOPIC_ID, Requester.player(OWNER, false)))
-                .expectEventsMatching(single(TopicEvent.TopicStatusChangedEvent.class,
-                        e -> e.status() == TopicStatus.PUBLISHED && !e.closed()));
+                .when(new TopicCommand.UpdateTopicTitlesCommand(TOPIC, CREATOR_FREE, Language.FR,
+                        Map.of("MYTHIQUE", "Dieu"), NOW))
+                .expectException(TopicProblems.InvalidTopicTitlesProblem.class);
     }
 
     @Test
-    void publish_withoutEnoughQuestions_rejects() {
-        when(questions.countPlayableByTopicId(TOPIC_ID)).thenReturn(6);
+    void updateTitles_recordsTheNormalizedTitles() {
         fixture.given(created())
-                .when(new TopicCommand.PublishTopicCommand(TOPIC_ID, Requester.player(OWNER, false)))
+                .when(new TopicCommand.UpdateTopicTitlesCommand(TOPIC, CREATOR_FREE, Language.FR,
+                        Map.of("or", " Maréchal "), NOW))
+                .expectEvents(new TopicEvent.TopicTitlesUpdatedEvent(TOPIC, Language.FR, Map.of("OR", "Maréchal"),
+                        CREATOR, NOW));
+    }
+
+    @Test
+    void updateOfficial_byStaff_recordsTheBadge() {
+        Requester staff = Requester.staff(STRANGER);
+        fixture.given(created())
+                .when(new TopicCommand.UpdateTopicOfficialCommand(TOPIC, staff, true, NOW))
+                .expectEvents(new TopicEvent.TopicOfficialUpdatedEvent(TOPIC, true, STRANGER, NOW));
+    }
+
+    @Test
+    void publish_withSevenPlayableQuestions_publishes() {
+        fixture.given(created())
+                .when(new TopicCommand.PublishTopicCommand(TOPIC, CREATOR_FREE, NOW))
+                .expectEvents(new TopicEvent.TopicPublishedEvent(TOPIC, CREATOR, NOW));
+    }
+
+    @Test
+    void publish_belowSevenPlayableQuestions_isRejected() {
+        playable(6);
+        fixture.given(created())
+                .when(new TopicCommand.PublishTopicCommand(TOPIC, CREATOR_FREE, NOW))
                 .expectException(QuestionProblems.NotEnoughApprovedQuestionsProblem.class);
     }
 
     @Test
-    void draft_onlyAffectsAPublishedTopic() {
-        fixture.given(created(), status(TopicStatus.PUBLISHED, false))
-                .when(new TopicCommand.DraftTopicCommand(TOPIC_ID, Requester.player(OWNER, false),
-                        TopicAggregate.AUTHOR_REQUEST))
-                .expectEventsMatching(single(TopicEvent.TopicStatusChangedEvent.class,
-                        e -> e.status() == TopicStatus.DRAFT
-                                && TopicAggregate.AUTHOR_REQUEST.equals(e.reason())));
+    void publish_closedTopic_isRejected() {
+        fixture.given(created(), new TopicEvent.TopicClosedEvent(TOPIC, "DMCA", STRANGER, NOW))
+                .when(new TopicCommand.PublishTopicCommand(TOPIC, CREATOR_FREE, NOW))
+                .expectException(TopicProblems.TopicClosedProblem.class);
+    }
+
+    @Test
+    void unpublish_publishedTopic_carriesItsCreatorAndPlayableQuestions() {
+        fixture.given(created(), new TopicEvent.TopicPublishedEvent(TOPIC, CREATOR, NOW))
+                .when(new TopicCommand.UnpublishTopicCommand(TOPIC, Requester.system(),
+                        TopicUnpublishReason.ACCOUNT_DELETION, NOW))
+                .expectEvents(new TopicEvent.TopicUnpublishedEvent(TOPIC, CREATOR,
+                        TopicUnpublishReason.ACCOUNT_DELETION, 7, Requester.system().playerId(), NOW));
+    }
+
+    @Test
+    void unpublish_draft_isANoOp() {
         fixture.given(created())
-                .when(new TopicCommand.DraftTopicCommand(TOPIC_ID, Requester.system(), "INSUFFICIENT_QUESTIONS"))
+                .when(new TopicCommand.UnpublishTopicCommand(TOPIC, CREATOR_FREE,
+                        TopicUnpublishReason.AUTHOR_REQUEST, NOW))
                 .expectNoEvents();
     }
 
     @Test
-    void close_draftsAndBlocksPublicationUntilReopened() {
-        fixture.given(created(), status(TopicStatus.PUBLISHED, false))
-                .when(new TopicCommand.CloseTopicCommand(TOPIC_ID, Requester.staff("admin-joutio"), "Copie"))
-                .expectEventsMatching(single(TopicEvent.TopicStatusChangedEvent.class,
-                        e -> e.status() == TopicStatus.DRAFT && e.closed() && "Copie".equals(e.reason())));
-        when(questions.countPlayableByTopicId(TOPIC_ID)).thenReturn(7);
-        fixture.given(created(), status(TopicStatus.DRAFT, true))
-                .when(new TopicCommand.PublishTopicCommand(TOPIC_ID, Requester.player(OWNER, false)))
-                .expectException(TopicProblems.TopicClosedProblem.class);
-        fixture.given(created(), status(TopicStatus.DRAFT, true))
-                .when(new TopicCommand.ReopenTopicCommand(TOPIC_ID, Requester.staff("admin-joutio")))
-                .expectEventsMatching(single(TopicEvent.TopicStatusChangedEvent.class,
-                        e -> e.status() == TopicStatus.DRAFT && !e.closed()));
+    void close_twice_isANoOp() {
+        fixture.given(created(), new TopicEvent.TopicClosedEvent(TOPIC, "DMCA", STRANGER, NOW))
+                .when(new TopicCommand.CloseTopicCommand(TOPIC, Requester.staff(STRANGER), "DMCA", NOW))
+                .expectNoEvents();
     }
 
     @Test
-    void delete_isForTheCreatorOfADraft() {
-        fixture.given(created())
-                .when(new TopicCommand.DeleteTopicCommand(TOPIC_ID, Requester.player(OWNER, false)))
-                .expectEventsMatching(single(TopicEvent.TopicDeletedEvent.class, e -> true))
-                .expectMarkedDeleted();
-        fixture.given(created(), member("writer", TopicTeamRole.WRITER))
-                .when(new TopicCommand.DeleteTopicCommand(TOPIC_ID, Requester.player("writer", true)))
-                .expectException(TopicProblems.TopicNotOwnerProblem.class);
-        fixture.given(created(), status(TopicStatus.PUBLISHED, false))
-                .when(new TopicCommand.DeleteTopicCommand(TOPIC_ID, Requester.player(OWNER, false)))
+    void delete_publishedTopic_isRejected() {
+        fixture.given(created(), new TopicEvent.TopicPublishedEvent(TOPIC, CREATOR, NOW))
+                .when(new TopicCommand.DeleteTopicCommand(TOPIC, CREATOR_FREE, NOW))
                 .expectException(TopicProblems.TopicNotInDraftProblem.class);
     }
 
     @Test
-    void setMember_requiresAPremiumManager() {
-        fixture.given(created())
-                .when(new TopicCommand.SetTopicMemberCommand(TOPIC_ID, Requester.player(OWNER, false), "w",
-                        TopicTeamRole.WRITER, false))
-                .expectException(TopicProblems.TopicPremiumRequiredProblem.class);
-        fixture.given(created())
-                .when(new TopicCommand.SetTopicMemberCommand(TOPIC_ID, Requester.player(OWNER, true), "w",
-                        TopicTeamRole.WRITER, false))
-                .expectEventsMatching(single(TopicEvent.TopicMemberSetEvent.class,
-                        e -> "w".equals(e.userId()) && e.role() == TopicTeamRole.WRITER));
+    void delete_byAnAdmin_isRejected() {
+        fixture.given(created(), new TopicEvent.TopicMemberAddedEvent(TOPIC, MEMBER, TopicTeamRole.ADMIN, CREATOR,
+                        NOW))
+                .when(new TopicCommand.DeleteTopicCommand(TOPIC, Requester.player(MEMBER, true), NOW))
+                .expectException(TopicProblems.TopicNotOwnerProblem.class);
     }
 
     @Test
-    void setMember_asAdminRequiresAPremiumMember() {
+    void addMember_byAPremiumCreator_addsTheMember() {
         fixture.given(created())
-                .when(new TopicCommand.SetTopicMemberCommand(TOPIC_ID, Requester.player(OWNER, true), "a",
-                        TopicTeamRole.ADMIN, false))
+                .when(new TopicCommand.AddTopicMemberCommand(TOPIC, CREATOR_PREMIUM, MEMBER, TopicTeamRole.WRITER,
+                        false, NOW))
+                .expectEvents(new TopicEvent.TopicMemberAddedEvent(TOPIC, MEMBER, TopicTeamRole.WRITER, CREATOR, NOW));
+    }
+
+    @Test
+    void addMember_withoutPremium_isRejected() {
+        fixture.given(created())
+                .when(new TopicCommand.AddTopicMemberCommand(TOPIC, CREATOR_FREE, MEMBER, TopicTeamRole.WRITER,
+                        false, NOW))
                 .expectException(TopicProblems.TopicPremiumRequiredProblem.class);
     }
 
     @Test
-    void setMember_withTheSameRole_emitsNothing() {
-        fixture.given(created(), member("w", TopicTeamRole.WRITER))
-                .when(new TopicCommand.SetTopicMemberCommand(TOPIC_ID, Requester.player(OWNER, true), "w",
-                        TopicTeamRole.WRITER, false))
+    void addMember_adminWithoutPremium_isRejected() {
+        fixture.given(created())
+                .when(new TopicCommand.AddTopicMemberCommand(TOPIC, CREATOR_PREMIUM, MEMBER, TopicTeamRole.ADMIN,
+                        false, NOW))
+                .expectException(TopicProblems.TopicPremiumRequiredProblem.class);
+    }
+
+    @Test
+    void addMember_alreadyMember_isANoOp() {
+        fixture.given(created(), new TopicEvent.TopicMemberAddedEvent(TOPIC, MEMBER, TopicTeamRole.WRITER, CREATOR,
+                        NOW))
+                .when(new TopicCommand.AddTopicMemberCommand(TOPIC, CREATOR_PREMIUM, MEMBER, TopicTeamRole.WRITER,
+                        false, NOW))
                 .expectNoEvents();
     }
 
     @Test
-    void writerCannotManageTheTeam() {
-        fixture.given(created(), member("w", TopicTeamRole.WRITER))
-                .when(new TopicCommand.SetTopicMemberCommand(TOPIC_ID, Requester.player("w", true), "x",
-                        TopicTeamRole.WRITER, false))
+    void updateMemberRole_recordsTheRole() {
+        fixture.given(created(), new TopicEvent.TopicMemberAddedEvent(TOPIC, MEMBER, TopicTeamRole.WRITER, CREATOR,
+                        NOW))
+                .when(new TopicCommand.UpdateTopicMemberRoleCommand(TOPIC, CREATOR_FREE, MEMBER, TopicTeamRole.ADMIN,
+                        true, NOW))
+                .expectEvents(new TopicEvent.TopicMemberRoleUpdatedEvent(TOPIC, MEMBER, TopicTeamRole.ADMIN, CREATOR,
+                        NOW));
+    }
+
+    @Test
+    void updateMemberRole_unknownMember_isRejected() {
+        fixture.given(created())
+                .when(new TopicCommand.UpdateTopicMemberRoleCommand(TOPIC, CREATOR_FREE, MEMBER, TopicTeamRole.ADMIN,
+                        true, NOW))
+                .expectException(TopicProblems.TopicMemberNotFoundProblem.class);
+    }
+
+    @Test
+    void removeMember_creator_isRejected() {
+        fixture.given(created())
+                .when(new TopicCommand.RemoveTopicMemberCommand(TOPIC, Requester.system(), CREATOR, NOW))
                 .expectException(TopicProblems.TopicNotOwnerProblem.class);
     }
 
     @Test
-    void removeMember_neverRemovesTheCreator() {
+    void removeMember_absent_isANoOp() {
         fixture.given(created())
-                .when(new TopicCommand.RemoveTopicMemberCommand(TOPIC_ID, Requester.system(), OWNER))
-                .expectException(TopicProblems.TopicNotOwnerProblem.class);
-        fixture.given(created(), member("w", TopicTeamRole.WRITER))
-                .when(new TopicCommand.RemoveTopicMemberCommand(TOPIC_ID, Requester.system(), "w"))
-                .expectEventsMatching(single(TopicEvent.TopicMemberRemovedEvent.class, e -> "w".equals(e.userId())));
+                .when(new TopicCommand.RemoveTopicMemberCommand(TOPIC, CREATOR_FREE, MEMBER, NOW))
+                .expectNoEvents();
     }
 
-    private static TopicCommand.CreateTopicCommand create(String name, boolean official, Requester requester) {
-        return new TopicCommand.CreateTopicCommand(TOPIC_ID, requester, Map.of(Language.FR, name),
-                Map.of(Language.FR, "Tout le cinéma"), TopicCategory.MOVIES, null, null, null, official);
+    @Test
+    void premiumAdmin_managesTheTopic() {
+        fixture.given(created(), new TopicEvent.TopicMemberAddedEvent(TOPIC, MEMBER, TopicTeamRole.ADMIN, CREATOR,
+                        NOW))
+                .when(new TopicCommand.UpdateTopicCategoryCommand(TOPIC, Requester.player(MEMBER, true),
+                        TopicCategory.SCIENCE, NOW))
+                .expectEvents(new TopicEvent.TopicCategoryUpdatedEvent(TOPIC, TopicCategory.SCIENCE, MEMBER, NOW));
+    }
+
+    @Test
+    void adminWithoutPremium_actsAsAWriter() {
+        fixture.given(created(), new TopicEvent.TopicMemberAddedEvent(TOPIC, MEMBER, TopicTeamRole.ADMIN, CREATOR,
+                        NOW))
+                .when(new TopicCommand.UpdateTopicCategoryCommand(TOPIC, Requester.player(MEMBER, false),
+                        TopicCategory.SCIENCE, NOW))
+                .expectException(TopicProblems.TopicNotOwnerProblem.class);
+    }
+
+    private static TopicCommand.CreateTopicCommand create(Map<Language, String> names, boolean official,
+                                                         Requester requester) {
+        return new TopicCommand.CreateTopicCommand(
+                TOPIC,
+                requester,
+                names,
+                Map.of(),
+                TopicCategory.HISTORY,
+                null,
+                null,
+                Map.of(),
+                official,
+                NOW);
     }
 
     private static TopicEvent.TopicCreatedEvent created() {
-        return new TopicEvent.TopicCreatedEvent(TOPIC_ID, OWNER, DETAILS, NOW);
+        return created(Map.of(Language.FR, "Histoire"), false);
     }
 
-    private static TopicEvent.TopicEditedEvent edited(TopicDetails details) {
-        return new TopicEvent.TopicEditedEvent(TOPIC_ID, details, OWNER, NOW);
-    }
-
-    private static TopicEvent.TopicStatusChangedEvent status(TopicStatus status, boolean closed) {
-        return new TopicEvent.TopicStatusChangedEvent(TOPIC_ID, status, closed, null, OWNER, NOW);
-    }
-
-    private static TopicEvent.TopicMemberSetEvent member(String userId, TopicTeamRole role) {
-        return new TopicEvent.TopicMemberSetEvent(TOPIC_ID, userId, role, OWNER, NOW);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <E> Matcher<? extends List<? super EventMessage<?>>> single(Class<E> type, Predicate<E> predicate) {
-        return JoutioAxonMatchers.singlePayloadMatching(type, e -> predicate.test((E) e));
+    private static TopicEvent.TopicCreatedEvent created(Map<Language, String> names, boolean official) {
+        return new TopicEvent.TopicCreatedEvent(
+                TOPIC,
+                CREATOR,
+                names,
+                Map.of(),
+                TopicCategory.HISTORY,
+                null,
+                null,
+                Map.of(),
+                official,
+                NOW);
     }
 }

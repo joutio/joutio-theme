@@ -1,27 +1,24 @@
 package com.joutio.theme.domain.model;
 
-/**
- * Compteurs de réponses d'une question, base du calcul de difficulté.
- *
- * @param questionId  question observée
- * @param answerCount total des réponses enregistrées (réponses fausses et timeouts inclus)
- * @param correctCount sous-ensemble de {@code answerCount} ayant répondu correctement
- */
-public record QuestionAnswerStats(
-        String questionId,
-        int answerCount,
-        int correctCount
-) {
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
 
-    public static QuestionAnswerStats empty(String questionId) {
+/**
+ * Compteurs de réponses humaines d'une question, base du calcul de sa difficulté.
+ *
+ * @param answerCount  total des réponses enregistrées (réponses fausses et timeouts inclus)
+ * @param correctCount réponses justes
+ */
+public record QuestionAnswerStats(QuestionIdentifier questionId, int answerCount, int correctCount) {
+
+    public static QuestionAnswerStats empty(QuestionIdentifier questionId) {
         return new QuestionAnswerStats(questionId, 0, 0);
     }
 
     public QuestionAnswerStats withAnswer(boolean correct) {
-        return new QuestionAnswerStats(
-                questionId,
-                answerCount + 1,
-                correct ? correctCount + 1 : correctCount
-        );
+        int nextCorrect = correctCount;
+        if (correct) {
+            nextCorrect++;
+        }
+        return new QuestionAnswerStats(questionId, answerCount + 1, nextCorrect);
     }
 }

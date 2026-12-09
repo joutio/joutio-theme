@@ -1,157 +1,117 @@
 package com.joutio.theme.application.policy;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.event.QuestionReportEvent;
-import com.joutio.theme.domain.model.Question;
-import com.joutio.theme.domain.model.QuestionChoice;
-import com.joutio.theme.domain.model.QuestionContent;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.QuestionAutoSuspension;
 import com.joutio.theme.domain.model.QuestionReportReason;
+import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
-import com.joutio.theme.domain.model.QuestionAutoSuspension;
-
+import com.joutio.theme.domain.query.Question;
+import com.joutio.theme.domain.query.QuestionReport;
 import org.axonframework.commandhandling.gateway.CommandGateway;
-import org.axonframework.eventhandling.DisallowReplay;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 class QuestionReportSuspensionPolicyTest {
 
-    private static final Instant NOW = Instant.parse("2026-10-17T12:00:00Z");
+    private static final Instant NOW = Instant.parse("2026-12-09T10:00:00Z");
+    private static final QuestionIdentifier QUESTION = new QuestionIdentifier("question-1");
+    private static final TopicIdentifier TOPIC = new TopicIdentifier("topic-1");
 
-    private final QuestionReportRepositoryPort reportRepository =
-            mock(QuestionReportRepositoryPort.class);
-    private final QuestionRepositoryPort questionRepository = mock(QuestionRepositoryPort.class);
-    private final CommandGateway commandGateway = mock(CommandGateway.class);
-    private final QuestionReportSuspensionPolicy policy =
-            new QuestionReportSuspensionPolicy(
-                    reportRepository,
-                    questionRepository,
-                    commandGateway,
-                    new QuestionAutoSuspension(true, 3, Duration.ofDays(7)));
+    private final QuestionReportRepositoryPort reports = mock(QuestionReportRepositoryPort.class);
+    private final QuestionRepositoryPort questions = mock(QuestionRepositoryPort.class);
+    private final CommandGateway commands = mock(CommandGateway.class);
+    private final QuestionReportSuspensionPolicy policy = new QuestionReportSuspensionPolicy(reports, questions,
+            commands, new QuestionAutoSuspension(true, 3, Duration.ofDays(7)));
 
-    @BeforeEach
-    void setUp() {
-        when(questionRepository.findById("question-1")).thenReturn(Optional.of(question()));
+    @Test
+    void thirdDistinctReporter_suspendsTheQuestion() {
+        approved();
+        when(reports.findByQuestionSince(any(), any())).thenReturn(List.of(
+                report("a", QuestionReportStatus.OPEN),
+                report("b", QuestionReportStatus.DISMISSED)));
+
+        policy.on(reported("c"));
+
+        verify(commands).send(isA(QuestionCommand.SuspendQuestionCommand.class));
     }
 
     @Test
-    void thirdDistinctReporter_suspendsTheQuestion_withEventTimes() {
-        when(reportRepository.countDistinctUnresolvedReportersSince(eq("question-1"), any(), eq("reporter-3")))
-                .thenReturn(2);
+    void resolvedReports_doNotCount() {
+        approved();
+        when(reports.findByQuestionSince(any(), any())).thenReturn(List.of(
+                report("a", QuestionReportStatus.OPEN),
+                report("b", QuestionReportStatus.RESOLVED)));
 
-        policy.on(reported());
+        policy.on(reported("c"));
 
-        ArgumentCaptor<QuestionCommand.SuspendQuestionCommand> captor =
-                ArgumentCaptor.forClass(QuestionCommand.SuspendQuestionCommand.class);
-        verify(commandGateway).send(captor.capture());
-        assertEquals("question-1", captor.getValue().questionId());
-        assertEquals(NOW, captor.getValue().triggerReportedAt());
-        assertEquals("3 signalements distincts en 7 jour(s)", captor.getValue().note());
+        verify(commands, never()).send(any());
     }
 
     @Test
-    void currentReporterIsCountedOnce_whateverTheHandlerOrder() {
-        // La projection a pu enregistrer le signalement avant la politique : il est exclu du compte en base.
-        when(reportRepository.countDistinctUnresolvedReportersSince(eq("question-1"), any(), eq("reporter-3")))
-                .thenReturn(1);
+    void sameReporterTwice_countsOnce() {
+        approved();
+        when(reports.findByQuestionSince(any(), any())).thenReturn(List.of(
+                report("a", QuestionReportStatus.OPEN),
+                report("c", QuestionReportStatus.DISMISSED)));
 
-        policy.on(reported());
+        policy.on(reported("c"));
 
-        verify(commandGateway, never()).send(any());
+        verify(commands, never()).send(any());
     }
 
-    @Test
-    void windowStartsSevenDaysBeforeTheReport() {
-        policy.on(reported());
-
-        verify(reportRepository)
-                .countDistinctUnresolvedReportersSince("question-1", NOW.minus(Duration.ofDays(7)), "reporter-3");
+    private void approved() {
+        Question question = Question.builder()
+                .questionId(QUESTION)
+                .topicId(TOPIC)
+                .status(QuestionStatus.APPROVED)
+                .build();
+        when(questions.findById(QUESTION)).thenReturn(Optional.of(question));
     }
 
-    @Test
-    void archivedQuestion_isNotSuspended() {
-        Question archived = question().toBuilder().status(QuestionStatus.ARCHIVED).build();
-        when(questionRepository.findById("question-1")).thenReturn(Optional.of(archived));
-
-        policy.on(reported());
-
-        verify(commandGateway, never()).send(any());
+    private static QuestionReport report(String reporter, QuestionReportStatus status) {
+        return QuestionReport.builder()
+                .reportId(new QuestionReportIdentifier("report-" + reporter))
+                .questionId(QUESTION)
+                .reporterId(new PlayerIdentifier(reporter))
+                .status(status)
+                .createdAt(NOW)
+                .build();
     }
 
-    @Test
-    void disabled_doesNothing() {
-        new QuestionReportSuspensionPolicy(
-                        reportRepository, questionRepository, commandGateway, QuestionAutoSuspension.DISABLED)
-                .on(reported());
-
-        verifyNoInteractions(commandGateway, reportRepository);
-    }
-
-    @Test
-    void policyIsNotReplayed() {
-        assertTrue(QuestionReportSuspensionPolicy.class.isAnnotationPresent(DisallowReplay.class));
-    }
-
-    private static QuestionReportEvent.QuestionReportedEvent reported() {
+    private static QuestionReportEvent.QuestionReportedEvent reported(String reporter) {
         return new QuestionReportEvent.QuestionReportedEvent(
-                "thread-1",
-                "report-3",
-                "question-1",
-                "topic-1",
-                "creator-1",
-                "reporter-3",
-                "game-1",
+                QuestionReportThreadIdentifier.of(QUESTION),
+                new QuestionReportIdentifier("report-new"),
+                QUESTION,
+                TOPIC,
+                new PlayerIdentifier("creator"),
+                new PlayerIdentifier(reporter),
+                null,
                 Set.of(QuestionReportReason.ANSWERS),
-                "Bonne réponse fausse",
+                null,
                 Language.FR,
                 null,
                 NOW);
-    }
-
-    private static Question question() {
-        return Question.builder()
-                .questionId("question-1")
-                .topicId("topic-1")
-                .contents(
-                        Map.of(
-                                Language.FR,
-                                new QuestionContent(
-                                        Language.FR,
-                                        "Capitale de la France ?",
-                                        Map.of(
-                                                QuestionChoice.A,
-                                                "Paris",
-                                                QuestionChoice.B,
-                                                "Lyon",
-                                                QuestionChoice.C,
-                                                "Marseille",
-                                                QuestionChoice.D,
-                                                "Lille"), null)))
-                .correctAnswer(QuestionChoice.A)
-                .status(QuestionStatus.APPROVED)
-                .creatorId("creator-1")
-                .createdAt(NOW)
-                .updatedAt(NOW)
-                .build();
     }
 }

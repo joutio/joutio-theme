@@ -9,12 +9,14 @@ import static org.mockito.Mockito.when;
 import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.command.TopicCommand;
-import com.joutio.theme.domain.model.Question;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.query.Question;
 import com.joutio.theme.domain.model.QuestionChoice;
 import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionStatus;
-import com.joutio.theme.domain.model.Topic;
+import com.joutio.theme.domain.query.Topic;
 import com.joutio.theme.domain.model.TopicCategory;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
@@ -84,9 +86,8 @@ class DataSeederTest {
     @Test
     void createsMissingOfficialTopicQuestionsAndPublishes() {
         when(seedDataLoader.loadAll()).thenReturn(List.of(definition("topic-new", "Q1 ?", "Q2 ?")));
-        when(topics.existsById("topic-new")).thenReturn(false);
-        when(topics.findById("topic-new")).thenReturn(Optional.of(topic("topic-new", TopicStatus.DRAFT, true)));
-        when(questions.findByTopicId("topic-new")).thenReturn(List.of())
+        when(topics.findById(new TopicIdentifier("topic-new"))).thenReturn(Optional.empty(), Optional.of(topic("topic-new", TopicStatus.DRAFT, true)));
+        when(questions.findByTopic(new TopicIdentifier("topic-new"))).thenReturn(List.of())
                 .thenReturn(List.of(question("q-1", "Q1 ?", QuestionStatus.APPROVED),
                         question("q-2", "Q2 ?", QuestionStatus.APPROVED)));
 
@@ -98,30 +99,28 @@ class DataSeederTest {
         assertThat(create.descriptions()).containsEntry(Language.FR, "Description");
         assertThat(sentOf(QuestionCommand.CreateQuestionCommand.class)).hasSize(2);
         assertThat(sentOf(QuestionCommand.ApproveQuestionCommand.class)).hasSize(2);
-        assertThat(only(TopicCommand.PublishTopicCommand.class).topicId()).isEqualTo("topic-new");
+        assertThat(only(TopicCommand.PublishTopicCommand.class).topicId()).isEqualTo(new TopicIdentifier("topic-new"));
     }
 
     @Test
     void marksAnExistingTopicOfficial() {
         when(seedDataLoader.loadAll()).thenReturn(List.of(definition("topic-published", "Q1 ?")));
-        when(topics.existsById("topic-published")).thenReturn(true);
-        when(topics.findById("topic-published"))
+        when(topics.findById(new TopicIdentifier("topic-published")))
                 .thenReturn(Optional.of(topic("topic-published", TopicStatus.PUBLISHED, false)));
-        when(questions.findByTopicId("topic-published"))
+        when(questions.findByTopic(new TopicIdentifier("topic-published")))
                 .thenReturn(List.of(question("q-1", "Q1 ?", QuestionStatus.APPROVED)));
 
         seeder(true).run();
 
-        assertThat(only(TopicCommand.SetTopicOfficialCommand.class).official()).isTrue();
+        assertThat(only(TopicCommand.UpdateTopicOfficialCommand.class).official()).isTrue();
     }
 
     @Test
     void skipsAlreadyPublishedTopicWhenSeedIsFullyApplied() {
         when(seedDataLoader.loadAll()).thenReturn(List.of(definition("topic-published", "Q1 ?")));
-        when(topics.existsById("topic-published")).thenReturn(true);
-        when(topics.findById("topic-published"))
+        when(topics.findById(new TopicIdentifier("topic-published")))
                 .thenReturn(Optional.of(topic("topic-published", TopicStatus.PUBLISHED, true)));
-        when(questions.findByTopicId("topic-published"))
+        when(questions.findByTopic(new TopicIdentifier("topic-published")))
                 .thenReturn(List.of(question("q-1", "Q1 ?", QuestionStatus.APPROVED)));
 
         seeder(true).run();
@@ -133,10 +132,9 @@ class DataSeederTest {
     @Test
     void addsMissingQuestionsToPublishedTopicWithoutRepublishing() {
         when(seedDataLoader.loadAll()).thenReturn(List.of(definition("topic-published", "Q1 ?", "Q2 ?")));
-        when(topics.existsById("topic-published")).thenReturn(true);
-        when(topics.findById("topic-published"))
+        when(topics.findById(new TopicIdentifier("topic-published")))
                 .thenReturn(Optional.of(topic("topic-published", TopicStatus.PUBLISHED, true)));
-        when(questions.findByTopicId("topic-published"))
+        when(questions.findByTopic(new TopicIdentifier("topic-published")))
                 .thenReturn(List.of(question("q-1", "Q1 ?", QuestionStatus.APPROVED)));
 
         seeder(true).run();
@@ -148,31 +146,30 @@ class DataSeederTest {
     }
 
     @Test
-    void addsMissingTranslationsByEditingTheQuestion() {
+    void addsMissingTranslationsByUpdatingTheContent() {
         Map<Language, QuestionContent> contents = contents("Q1 ?");
         contents.put(Language.EN, new QuestionContent(Language.EN, "Q1?", answers(), null));
         when(seedDataLoader.loadAll()).thenReturn(List.of(new TopicSeedDefinition("topic-published",
                 Map.of(Language.FR, "Nom"), "Description", TopicCategory.GENERAL, null, null, null,
                 List.of(new QuestionSeedDefinition(contents, QuestionChoice.A, null, null)))));
-        when(topics.existsById("topic-published")).thenReturn(true);
-        when(topics.findById("topic-published"))
+        when(topics.findById(new TopicIdentifier("topic-published")))
                 .thenReturn(Optional.of(topic("topic-published", TopicStatus.PUBLISHED, true)));
-        when(questions.findByTopicId("topic-published"))
+        when(questions.findByTopic(new TopicIdentifier("topic-published")))
                 .thenReturn(List.of(question("q-1", "Q1 ?", QuestionStatus.APPROVED)));
 
         seeder(true).run();
 
-        QuestionCommand.EditQuestionCommand edit = only(QuestionCommand.EditQuestionCommand.class);
-        assertThat(edit.patch().contents()).containsOnlyKeys(Language.EN);
+        QuestionCommand.UpdateQuestionContentCommand update =
+                only(QuestionCommand.UpdateQuestionContentCommand.class);
+        assertThat(update.content().language()).isEqualTo(Language.EN);
     }
 
     @Test
     void appliesSeedDifficultyOnCreation() {
         when(seedDataLoader.loadAll()).thenReturn(List.of(definitionWith("topic-new",
                 List.of(seedQuestion("Q1 ?", null, QuestionDifficulty.EASY)))));
-        when(topics.existsById("topic-new")).thenReturn(false);
-        when(topics.findById("topic-new")).thenReturn(Optional.of(topic("topic-new", TopicStatus.DRAFT, true)));
-        when(questions.findByTopicId("topic-new")).thenReturn(List.of())
+        when(topics.findById(new TopicIdentifier("topic-new"))).thenReturn(Optional.empty(), Optional.of(topic("topic-new", TopicStatus.DRAFT, true)));
+        when(questions.findByTopic(new TopicIdentifier("topic-new"))).thenReturn(List.of())
                 .thenReturn(List.of(question("q-1", "Q1 ?", QuestionStatus.APPROVED)));
 
         seeder(true).run();
@@ -186,9 +183,8 @@ class DataSeederTest {
         when(seedDataLoader.loadAll()).thenReturn(List.of(definitionWith("topic-draft",
                 List.of(seedQuestion("Q1 ?", null, QuestionDifficulty.EASY),
                         seedQuestion("Q2 ?", null, QuestionDifficulty.HARD)))));
-        when(topics.existsById("topic-draft")).thenReturn(true);
-        when(topics.findById("topic-draft")).thenReturn(Optional.of(topic("topic-draft", TopicStatus.DRAFT, true)));
-        when(questions.findByTopicId("topic-draft")).thenReturn(List.of(
+        when(topics.findById(new TopicIdentifier("topic-draft"))).thenReturn(Optional.of(topic("topic-draft", TopicStatus.DRAFT, true)));
+        when(questions.findByTopic(new TopicIdentifier("topic-draft"))).thenReturn(List.of(
                 question("q-1", "Q1 ?", null, QuestionStatus.APPROVED, null),
                 question("q-2", "Q2 ?", null, QuestionStatus.APPROVED, QuestionDifficulty.MEDIUM)));
 
@@ -196,16 +192,15 @@ class DataSeederTest {
 
         QuestionCommand.UpdateQuestionDifficultyCommand difficulty =
                 only(QuestionCommand.UpdateQuestionDifficultyCommand.class);
-        assertThat(difficulty.questionId()).isEqualTo("q-1");
+        assertThat(difficulty.questionId()).isEqualTo(new QuestionIdentifier("q-1"));
         assertThat(difficulty.difficulty()).isEqualTo(QuestionDifficulty.EASY);
     }
 
     @Test
     void repairsDraftTopicByCreatingMissingAndApprovingPendingQuestions() {
         when(seedDataLoader.loadAll()).thenReturn(List.of(definition("topic-draft", "Q1 ?", "Q2 ?", "Q3 ?")));
-        when(topics.existsById("topic-draft")).thenReturn(true);
-        when(topics.findById("topic-draft")).thenReturn(Optional.of(topic("topic-draft", TopicStatus.DRAFT, true)));
-        when(questions.findByTopicId("topic-draft"))
+        when(topics.findById(new TopicIdentifier("topic-draft"))).thenReturn(Optional.of(topic("topic-draft", TopicStatus.DRAFT, true)));
+        when(questions.findByTopic(new TopicIdentifier("topic-draft")))
                 .thenReturn(List.of(question("q-1", "Q1 ?", QuestionStatus.APPROVED),
                         question("q-2", "Q2 ?", QuestionStatus.PENDING)))
                 .thenReturn(List.of(question("q-1", "Q1 ?", QuestionStatus.APPROVED),
@@ -217,8 +212,8 @@ class DataSeederTest {
         assertThat(sentOf(QuestionCommand.CreateQuestionCommand.class)).hasSize(1);
         assertThat(sentOf(QuestionCommand.ApproveQuestionCommand.class))
                 .extracting(QuestionCommand.ApproveQuestionCommand::questionId)
-                .hasSize(2).contains("q-2").doesNotContain("q-1");
-        assertThat(only(TopicCommand.PublishTopicCommand.class).topicId()).isEqualTo("topic-draft");
+                .hasSize(2).contains(new QuestionIdentifier("q-2")).doesNotContain(new QuestionIdentifier("q-1"));
+        assertThat(only(TopicCommand.PublishTopicCommand.class).topicId()).isEqualTo(new TopicIdentifier("topic-draft"));
     }
 
     @Test
@@ -228,9 +223,8 @@ class DataSeederTest {
                 seedQuestion(text, "https://example.com/flag-1.png", null),
                 seedQuestion(text, "https://example.com/flag-2.png", null),
                 seedQuestion(text, "https://example.com/flag-3.png", null)))));
-        when(topics.existsById("topic-flags")).thenReturn(true);
-        when(topics.findById("topic-flags")).thenReturn(Optional.of(topic("topic-flags", TopicStatus.DRAFT, true)));
-        when(questions.findByTopicId("topic-flags"))
+        when(topics.findById(new TopicIdentifier("topic-flags"))).thenReturn(Optional.of(topic("topic-flags", TopicStatus.DRAFT, true)));
+        when(questions.findByTopic(new TopicIdentifier("topic-flags")))
                 .thenReturn(List.of(
                         question("q-1", text, "https://example.com/flag-1.png", QuestionStatus.APPROVED, null),
                         question("q-2", text, "https://example.com/flag-2.png", QuestionStatus.PENDING, null)))
@@ -245,19 +239,18 @@ class DataSeederTest {
                 .isEqualTo("https://example.com/flag-3.png");
         assertThat(sentOf(QuestionCommand.ApproveQuestionCommand.class))
                 .extracting(QuestionCommand.ApproveQuestionCommand::questionId)
-                .contains("q-2").doesNotContain("q-1");
+                .contains(new QuestionIdentifier("q-2")).doesNotContain(new QuestionIdentifier("q-1"));
         assertThat(sentOf(TopicCommand.PublishTopicCommand.class)).hasSize(1);
     }
 
     @Test
     void toleratesAggregateStreamCreationExceptionOnTopicCreation() {
         when(seedDataLoader.loadAll()).thenReturn(List.of(definition("topic-lag", "Q1 ?")));
-        when(topics.existsById("topic-lag")).thenReturn(false);
         answer = command -> command instanceof TopicCommand.CreateTopicCommand
                 ? CompletableFuture.failedFuture(new AggregateStreamCreationException("topic-lag"))
                 : CompletableFuture.completedFuture(null);
-        when(topics.findById("topic-lag")).thenReturn(Optional.of(topic("topic-lag", TopicStatus.DRAFT, true)));
-        when(questions.findByTopicId("topic-lag")).thenReturn(List.of())
+        when(topics.findById(new TopicIdentifier("topic-lag"))).thenReturn(Optional.empty(), Optional.of(topic("topic-lag", TopicStatus.DRAFT, true)));
+        when(questions.findByTopic(new TopicIdentifier("topic-lag"))).thenReturn(List.of())
                 .thenReturn(List.of(question("q-1", "Q1 ?", QuestionStatus.APPROVED)));
 
         seeder(true).run();
@@ -268,13 +261,12 @@ class DataSeederTest {
     @Test
     void retriesTopicOnTransientDispatchFailure() {
         when(seedDataLoader.loadAll()).thenReturn(List.of(definition("topic-retry", "Q1 ?")));
-        when(topics.existsById("topic-retry")).thenReturn(false);
         int[] attempts = {0};
         answer = command -> command instanceof TopicCommand.CreateTopicCommand && attempts[0]++ == 0
                 ? CompletableFuture.failedFuture(new CommandDispatchException("connection refused"))
                 : CompletableFuture.completedFuture(null);
-        when(topics.findById("topic-retry")).thenReturn(Optional.of(topic("topic-retry", TopicStatus.DRAFT, true)));
-        when(questions.findByTopicId("topic-retry")).thenReturn(List.of())
+        when(topics.findById(new TopicIdentifier("topic-retry"))).thenReturn(Optional.empty(), Optional.empty(), Optional.of(topic("topic-retry", TopicStatus.DRAFT, true)));
+        when(questions.findByTopic(new TopicIdentifier("topic-retry"))).thenReturn(List.of())
                 .thenReturn(List.of(question("q-1", "Q1 ?", QuestionStatus.APPROVED)));
 
         seeder(true).run();
@@ -289,19 +281,18 @@ class DataSeederTest {
     @Test
     void isolatesFailureBetweenTopics() {
         when(seedDataLoader.loadAll()).thenReturn(List.of(definition("topic-1", "Q1 ?"), definition("topic-2", "Q2 ?")));
-        when(topics.existsById(any())).thenReturn(false);
         answer = command -> command instanceof TopicCommand.CreateTopicCommand create
-                && create.topicId().equals("topic-1")
+                && create.topicId().value().equals("topic-1")
                 ? CompletableFuture.failedFuture(new RuntimeException("boom"))
                 : CompletableFuture.completedFuture(null);
-        when(topics.findById("topic-2")).thenReturn(Optional.of(topic("topic-2", TopicStatus.DRAFT, true)));
-        when(questions.findByTopicId("topic-2")).thenReturn(List.of())
+        when(topics.findById(new TopicIdentifier("topic-2"))).thenReturn(Optional.empty(), Optional.of(topic("topic-2", TopicStatus.DRAFT, true)));
+        when(questions.findByTopic(new TopicIdentifier("topic-2"))).thenReturn(List.of())
                 .thenReturn(List.of(question("q-2", "Q2 ?", QuestionStatus.APPROVED)));
 
         seeder(true).run();
 
         assertThat(sentOf(TopicCommand.PublishTopicCommand.class))
-                .extracting(TopicCommand.PublishTopicCommand::topicId).containsExactly("topic-2");
+                .extracting(TopicCommand.PublishTopicCommand::topicId).containsExactly(new TopicIdentifier("topic-2"));
         assertThat(seedOutcomeCount("failed")).isEqualTo(1.0);
         verify(seedPolicy, org.mockito.Mockito.atLeastOnce()).isLocked(any());
     }
@@ -350,7 +341,7 @@ class DataSeederTest {
 
     private static Topic topic(String topicId, TopicStatus status, boolean official) {
         return Topic.builder()
-                .topicId(topicId)
+                .topicId(new TopicIdentifier(topicId))
                 .names(Map.of(Language.FR, "Nom"))
                 .category(TopicCategory.GENERAL)
                 .status(status)
@@ -367,8 +358,8 @@ class DataSeederTest {
     private static Question question(String questionId, String text, String imageUrl, QuestionStatus status,
                                      QuestionDifficulty difficulty) {
         return Question.builder()
-                .questionId(questionId)
-                .topicId("topic")
+                .questionId(new QuestionIdentifier(questionId))
+                .topicId(new TopicIdentifier("topic"))
                 .contents(contents(text))
                 .imageUrl(imageUrl)
                 .correctAnswer(QuestionChoice.A)

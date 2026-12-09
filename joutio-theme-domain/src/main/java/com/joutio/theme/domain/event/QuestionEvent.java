@@ -1,64 +1,134 @@
 package com.joutio.theme.domain.event;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionChoice;
 import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionDifficulty;
-import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
+import org.jmolecules.event.types.DomainEvent;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.Map;
 
-public interface QuestionEvent {
-    String questionId();
+/**
+ * Les faits d'une question ({@code QuestionAggregate}) : un fait par champ modifié, un par transition de statut.
+ * Chacun porte le sujet, que les lectures du sujet comptent.
+ */
+public sealed interface QuestionEvent extends DomainEvent {
+
+    QuestionIdentifier questionId();
+
+    TopicIdentifier topicId();
 
     /** Question ajoutée au sujet, en attente. */
     record QuestionCreatedEvent(
-            String questionId,
-            String topicId,
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
             Map<Language, QuestionContent> contents,
             QuestionChoice correctAnswer,
             @Nullable String imageUrl,
-            String creatorId,
-            Instant createdAt)
-            implements QuestionEvent {}
+            PlayerIdentifier creatorId,
+            Instant createdAt) implements QuestionEvent {
+    }
 
-    /** Contenus, bonne réponse ou illustration modifiés : les trois dans leur nouvel état. */
-    record QuestionEditedEvent(
-            String questionId,
-            String topicId,
-            Map<Language, QuestionContent> contents,
+    /** Le contenu d'une langue, ajouté ou modifié. */
+    record QuestionContentUpdatedEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            QuestionContent content,
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements QuestionEvent {
+    }
+
+    record QuestionCorrectAnswerUpdatedEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
             QuestionChoice correctAnswer,
-            @Nullable String imageUrl,
-            String updatedBy,
-            Instant editedAt)
-            implements QuestionEvent {}
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements QuestionEvent {
+    }
 
-    /**
-     * La question change de statut.
-     *
-     * @param reason           motif d'un rejet
-     * @param suspensionReason motif d'une suspension
-     * @param note             note de modération (suspension, réactivation, archivage, restauration)
-     */
-    record QuestionStatusChangedEvent(
-            String questionId,
-            String topicId,
-            QuestionStatus status,
-            QuestionStatus previousStatus,
-            @Nullable String reason,
-            @Nullable QuestionSuspensionReason suspensionReason,
+    /** {@code imageUrl} nulle : l'illustration est effacée. */
+    record QuestionImageUpdatedEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            @Nullable String imageUrl,
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements QuestionEvent {
+    }
+
+    record QuestionApprovedEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            PlayerIdentifier approvedBy,
+            Instant approvedAt) implements QuestionEvent {
+    }
+
+    record QuestionRejectedEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            String reason,
+            PlayerIdentifier rejectedBy,
+            Instant rejectedAt) implements QuestionEvent {
+    }
+
+    record QuestionResubmittedEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            PlayerIdentifier resubmittedBy,
+            Instant resubmittedAt) implements QuestionEvent {
+    }
+
+    record QuestionSuspendedEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            QuestionSuspensionReason reason,
             @Nullable String note,
-            String requestedBy,
-            Instant changedAt)
-            implements QuestionEvent {}
+            PlayerIdentifier suspendedBy,
+            Instant suspendedAt) implements QuestionEvent {
+    }
+
+    record QuestionReinstatedEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            @Nullable String note,
+            PlayerIdentifier reinstatedBy,
+            Instant reinstatedAt) implements QuestionEvent {
+    }
+
+    record QuestionArchivedEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            @Nullable String note,
+            PlayerIdentifier archivedBy,
+            Instant archivedAt) implements QuestionEvent {
+    }
+
+    record QuestionRestoredEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            @Nullable String note,
+            PlayerIdentifier restoredBy,
+            Instant restoredAt) implements QuestionEvent {
+    }
 
     /** Difficulté calculée depuis les réponses. */
-    record QuestionDifficultyUpdatedEvent(String questionId, QuestionDifficulty difficulty, Instant updatedAt)
-            implements QuestionEvent {}
+    record QuestionDifficultyUpdatedEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            QuestionDifficulty difficulty,
+            Instant updatedAt) implements QuestionEvent {
+    }
 
-    record QuestionDeletedEvent(String questionId, String topicId, String requestedBy, Instant deletedAt)
-            implements QuestionEvent {}
+    /** Question supprimée ; les questions figées des parties gardent leur contenu. */
+    record QuestionDeletedEvent(
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            PlayerIdentifier deletedBy,
+            Instant deletedAt) implements QuestionEvent {
+    }
 }

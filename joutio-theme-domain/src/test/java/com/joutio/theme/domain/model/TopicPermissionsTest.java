@@ -30,16 +30,4 @@ class TopicPermissionsTest {
     void strangerCannotContribute() {
         assertFalse(TopicPermissions.forMember(null, true).canContribute());
     }
-
-    @Test
-    void writerMayEditOnlyOwnPendingOrRejectedQuestions() {
-        var p = TopicPermissions.forMember(TopicTeamRole.WRITER, false);
-        for (var status : QuestionStatus.values()) {
-            var q = Question.builder().creatorId("writer").status(status).build();
-            assertEquals(
-                    status == QuestionStatus.PENDING || status == QuestionStatus.REJECTED,
-                    p.canEdit(q, "writer"));
-            assertFalse(p.canEdit(q, "other"));
-        }
-    }
 }

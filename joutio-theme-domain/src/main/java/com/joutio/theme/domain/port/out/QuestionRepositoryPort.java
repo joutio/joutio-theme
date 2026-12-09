@@ -1,59 +1,45 @@
 package com.joutio.theme.domain.port.out;
 
-import com.joutio.microservice.core.domain.model.i18n.Language;
-import com.joutio.theme.domain.model.Question;
-import com.joutio.theme.domain.model.QuestionAdminFilter;
-import com.joutio.theme.domain.model.QuestionAdminPage;
-import com.joutio.theme.domain.model.QuestionAdminSort;
-import com.joutio.theme.domain.model.QuestionDifficulty;
+import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
+import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.QuestionStatus;
+import com.joutio.theme.domain.query.EditorQuestion;
+import com.joutio.theme.domain.query.Question;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
+import org.jmolecules.architecture.hexagonal.SecondaryPort;
 
+/** Read model des questions ({@link Question}), tenu par {@code QuestionProjection}. */
+@SecondaryPort
 public interface QuestionRepositoryPort {
 
     void save(Question question);
 
-    Optional<Question> findById(String questionId);
+    Optional<Question> findById(QuestionIdentifier questionId);
 
-    List<Question> findByTopicId(String topicId);
+    List<Question> findAllById(Collection<QuestionIdentifier> questionIds);
 
-    List<Question> findByIds(List<String> questionIds);
+    List<Question> findByTopic(TopicIdentifier topicId);
 
-    QuestionAdminPage findAdminPage(
-            QuestionAdminFilter filter, QuestionAdminSort sort, int page, int size);
+    List<Question> findByTopicAndStatus(TopicIdentifier topicId, QuestionStatus status);
 
-    int countSuspended();
+    List<Question> findByCreator(PlayerIdentifier creatorId);
 
-    int countArchived();
+    int countByTopicAndStatus(TopicIdentifier topicId, QuestionStatus status);
 
-    /**
-     * Questions <b>jouables</b> d'un sujet : nombre de questions approuvées rédigées dans sa
-     * meilleure langue (une partie se joue dans une langue, le tirage exige la langue des joueurs).
-     */
-    int countPlayableByTopicId(String topicId);
+    long countByStatus(QuestionStatus status);
 
     /**
-     * Questions jouables d'un sujet (cf. {@link #countPlayableByTopicId}), hors {@code questionId}
-     * (celle qui vient de quitter l'état approuvé).
+     * Les questions de la console avec leurs compteurs de signalements. Filtres {@code text}, {@code topicId},
+     * {@code status}, {@code difficulty}, {@code openReports}, {@code totalReports} ; tri par défaut
+     * {@code updatedAt} décroissant.
      */
-    int countPlayableByTopicIdExcluding(String topicId, String questionId);
+    SearchResponse<EditorQuestion> searchEditorQuestions(SearchRequest request);
 
-    /** Nombre de questions approuvées disponibles dans toutes les langues demandées. */
-    int countApprovedByTopicAndLanguages(String topicId, Set<Language> languages);
-
-    /**
-     * Questions approuvées aléatoires, disponibles dans toutes les langues demandées. {@code
-     * difficulties} et {@code excludeQuestionIds} sont des préférences de tri best-effort
-     * (jamais-jouées &gt; difficulté cible &gt; difficulté inconnue &gt; autres).
-     */
-    List<Question> findRandomApprovedByTopicId(
-            String topicId,
-            int count,
-            Set<Language> languages,
-            Set<QuestionDifficulty> difficulties,
-            Set<String> excludeQuestionIds);
-
-    void deleteById(String questionId);
+    void delete(QuestionIdentifier questionId);
 }

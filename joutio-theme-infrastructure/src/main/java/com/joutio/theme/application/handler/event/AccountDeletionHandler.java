@@ -2,215 +2,148 @@ package com.joutio.theme.application.handler.event;
 
 import com.joutio.axon.autoconfigure.erasure.AxonEventStoreErasureService;
 import com.joutio.identity.domain.event.UserEvent.UserAccountDeletedEvent;
-import com.joutio.theme.domain.command.TopicFollowCommand;
+import com.joutio.theme.application.service.PlayableQuestions;
+import com.joutio.theme.application.service.QuestionReportCounts;
+import com.joutio.theme.application.service.TopicCounts;
 import com.joutio.theme.domain.command.TopicCommand;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.Requester;
-import com.joutio.theme.domain.event.TopicEvent.TopicUnpublishedAfterAccountDeletionEvent;
-
+import com.joutio.theme.domain.model.TopicRules;
+import com.joutio.theme.domain.model.TopicStatus;
+import com.joutio.theme.domain.model.TopicUnpublishReason;
+import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
+import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicFollowerRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicRepositoryPort;
+import com.joutio.theme.domain.query.Question;
+import com.joutio.theme.domain.query.QuestionReport;
+import com.joutio.theme.domain.query.Topic;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
-import org.axonframework.eventhandling.gateway.EventGateway;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * Supprime les contenus éditoriaux dont le compte supprimé est propriétaire : ses sujets et toutes
- * leurs questions, ainsi que les questions qu'il a créées dans les sujets d'autres joueurs. Un
- * sujet qui passe sous 7 questions approuvées repasse en DRAFT.
+ * Effacement des contenus du joueur à la suppression de son compte : ses sujets et toutes leurs questions, ses
+ * questions dans les sujets des autres, ses signalements et ses suivis, puis leurs agrégats dans l'event store. Il
+ * quitte les équipes des autres sujets ; un sujet publié qui passe sous le seuil de questions jouables est dépublié
+ * ({@link TopicUnpublishReason#ACCOUNT_DELETION}, son créateur en est notifié).
  */
 @Component
 @ProcessingGroup("account-deletion-theme")
 public class AccountDeletionHandler {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final AxonEventStoreErasureService eventStoreErasureService;
-    private final EventGateway eventGateway;
-    private final CommandGateway commandGateway;
+    private final TopicRepositoryPort topics;
+    private final QuestionRepositoryPort questions;
+    private final QuestionReportRepositoryPort reports;
+    private final TopicFollowerRepositoryPort followers;
+    private final QuestionReportCounts reportCounts;
+    private final TopicCounts counts;
+    private final PlayableQuestions playableQuestions;
+    private final CommandGateway commands;
+    private final AxonEventStoreErasureService eventStore;
 
-    public AccountDeletionHandler(
-            JdbcTemplate jdbcTemplate,
-            AxonEventStoreErasureService eventStoreErasureService,
-            EventGateway eventGateway,
-            CommandGateway commandGateway) {
-        this.jdbcTemplate = jdbcTemplate;
-        this.eventStoreErasureService = eventStoreErasureService;
-        this.eventGateway = eventGateway;
-        this.commandGateway = commandGateway;
+    public AccountDeletionHandler(TopicRepositoryPort topics,
+                                  QuestionRepositoryPort questions,
+                                  QuestionReportRepositoryPort reports,
+                                  TopicFollowerRepositoryPort followers,
+                                  QuestionReportCounts reportCounts,
+                                  TopicCounts counts,
+                                  PlayableQuestions playableQuestions,
+                                  CommandGateway commands,
+                                  AxonEventStoreErasureService eventStore) {
+        this.topics = topics;
+        this.questions = questions;
+        this.reports = reports;
+        this.followers = followers;
+        this.reportCounts = reportCounts;
+        this.counts = counts;
+        this.playableQuestions = playableQuestions;
+        this.commands = commands;
+        this.eventStore = eventStore;
     }
 
     @EventHandler
     @Transactional
     public void on(UserAccountDeletedEvent event) {
-        String userId = event.userId();
+        PlayerIdentifier playerId = new PlayerIdentifier(event.userId().value());
+        Instant at = event.deletedAt();
+        Set<String> erased = new LinkedHashSet<>();
 
-        List<String> ownedTopicIds =
-                jdbcTemplate.queryForList(
-                        "SELECT topic_id FROM topic_entry WHERE creator_id = ?",
-                        String.class,
-                        userId);
-        List<String> ownedQuestionIds =
-                jdbcTemplate.queryForList(
-                        "SELECT question_id FROM question_entry WHERE creator_id = ?",
-                        String.class,
-                        userId);
-        List<String> topicQuestionIds = questionIdsForTopics(ownedTopicIds);
-        Set<String> erasedReportThreads =
-                new LinkedHashSet<>(
-                        jdbcTemplate.queryForList(
-                                "SELECT DISTINCT thread_id FROM question_report WHERE reporter_id ="
-                                        + " ?",
-                                String.class,
-                                userId));
-        erasedReportThreads.addAll(reportThreadIdsFor(topicQuestionIds));
-        erasedReportThreads.addAll(reportThreadIdsFor(ownedQuestionIds));
+        Set<TopicIdentifier> ownedTopicIds = new LinkedHashSet<>();
+        Map<QuestionIdentifier, Question> erasedQuestions = new LinkedHashMap<>();
+        for (Topic topic : topics.findByCreator(playerId)) {
+            ownedTopicIds.add(topic.topicId());
+            for (Question question : questions.findByTopic(topic.topicId())) {
+                erasedQuestions.put(question.questionId(), question);
+            }
+        }
+        Set<TopicIdentifier> affectedTopicIds = new LinkedHashSet<>();
+        for (Question question : questions.findByCreator(playerId)) {
+            erasedQuestions.put(question.questionId(), question);
+            if (!ownedTopicIds.contains(question.topicId())) {
+                affectedTopicIds.add(question.topicId());
+            }
+        }
 
-        // Suivis de sujets du joueur, et leurs agrégats.
-        List<String> followedTopicIds =
-                jdbcTemplate.queryForList(
-                        "SELECT topic_id FROM topic_follower_ref WHERE user_id = ?",
-                        String.class,
-                        userId);
-        jdbcTemplate.update("DELETE FROM topic_follower_ref WHERE user_id = ?", userId);
-        eventStoreErasureService.eraseAggregates(followedTopicIds.stream()
-                .map(topicId -> TopicFollowCommand.followId(userId, topicId))
-                .toList());
-        for (String topicId : followedTopicIds) {
-            jdbcTemplate.update(
-                    """
-                    UPDATE topic_entry
-                    SET followers_counter = (SELECT count(*) FROM topic_follower_ref WHERE topic_id = ?)
-                    WHERE topic_id = ?
-                    """,
+        for (Question question : erasedQuestions.values()) {
+            for (QuestionReport report : reports.findByQuestion(question.questionId())) {
+                reports.delete(report.reportId());
+                erased.add(report.threadId().value());
+            }
+            reportCounts.recount(question.questionId(), question.topicId());
+            questions.delete(question.questionId());
+            erased.add(question.questionId().value());
+        }
+        for (QuestionReport report : reports.findByReporter(playerId)) {
+            reports.delete(report.reportId());
+            reportCounts.recount(report.questionId(), report.topicId());
+            affectedTopicIds.add(report.topicId());
+            erased.add(report.threadId().value());
+        }
+        for (TopicIdentifier topicId : ownedTopicIds) {
+            topics.delete(topicId);
+            counts.forget(topicId);
+            erased.add(topicId.value());
+        }
+        affectedTopicIds.removeAll(ownedTopicIds);
+
+        for (TopicIdentifier topicId : followers.removeAllOf(playerId)) {
+            if (!ownedTopicIds.contains(topicId)) {
+                counts.refreshPopularity(topicId, at, false);
+            }
+        }
+        for (Topic topic : topics.findByMember(playerId)) {
+            commands.send(new TopicCommand.RemoveTopicMemberCommand(topic.topicId(), Requester.system(), playerId, at));
+        }
+        for (TopicIdentifier topicId : affectedTopicIds) {
+            counts.refreshPopularity(topicId, at, false);
+            counts.refreshModeration(topicId, at);
+            unpublishIfUnplayable(topicId, at);
+        }
+        eventStore.eraseAggregates(List.copyOf(erased));
+    }
+
+    private void unpublishIfUnplayable(TopicIdentifier topicId, Instant at) {
+        boolean published = topics.findById(topicId)
+                .map(topic -> topic.status() == TopicStatus.PUBLISHED)
+                .orElse(false);
+        if (published && playableQuestions.count(topicId) < TopicRules.MIN_QUESTIONS_TO_PUBLISH) {
+            commands.send(new TopicCommand.UnpublishTopicCommand(
                     topicId,
-                    topicId);
-        }
-
-        // Signalements déposés par le joueur (les signalements des questions supprimées
-        // disparaissent par cascade).
-        jdbcTemplate.update("DELETE FROM question_report WHERE reporter_id = ?", userId);
-
-        // Supprime les sujets propriétaires : les questions, contenus, compteurs, follows et
-        // signalements associés partent par les clés étrangères ON DELETE CASCADE.
-        jdbcTemplate.update("DELETE FROM topic_entry WHERE creator_id = ?", userId);
-
-        // Questions créées par le joueur dans les sujets d'autres propriétaires.
-        List<String> affectedTopicIds =
-                jdbcTemplate.queryForList(
-                        """
-                        SELECT DISTINCT topic_id FROM question_entry
-                        WHERE creator_id = ? AND topic_id NOT IN (
-                            SELECT topic_id FROM topic_entry WHERE creator_id = ?
-                        )
-                        """,
-                        String.class,
-                        userId,
-                        userId);
-        jdbcTemplate.update(
-                """
-                DELETE FROM question_entry
-                WHERE creator_id = ? AND topic_id NOT IN (
-                    SELECT topic_id FROM topic_entry WHERE creator_id = ?
-                )
-                """,
-                userId,
-                userId);
-
-        for (String topicId : affectedTopicIds) {
-            refreshCountersAndPublication(topicId, userId);
-        }
-
-        for (String topicId :
-                jdbcTemplate.queryForList(
-                        "SELECT m.topic_id FROM topic_team_member m JOIN topic_entry t ON"
-                                + " t.topic_id=m.topic_id WHERE m.user_id=? AND t.creator_id<>?",
-                        String.class,
-                        userId,
-                        userId)) {
-            commandGateway.send(new TopicCommand.RemoveTopicMemberCommand(topicId, Requester.system(), userId));
-        }
-        jdbcTemplate.update(
-                "DELETE FROM topic_team_member WHERE user_id=? OR topic_id NOT IN (SELECT topic_id"
-                        + " FROM topic_entry)",
-                userId);
-
-        // Les agrégats supprimés ne doivent plus être rejouables : purge des événements locaux.
-        Set<String> erasedAggregates = new LinkedHashSet<>(ownedTopicIds);
-        erasedAggregates.addAll(ownedQuestionIds);
-        erasedAggregates.addAll(topicQuestionIds);
-        erasedAggregates.addAll(erasedReportThreads);
-        eventStoreErasureService.eraseAggregates(erasedAggregates);
-    }
-
-    private List<String> reportThreadIdsFor(List<String> questionIds) {
-        if (questionIds.isEmpty()) {
-            return List.of();
-        }
-        String placeholders =
-                String.join(",", java.util.Collections.nCopies(questionIds.size(), "?"));
-        return jdbcTemplate.queryForList(
-                "SELECT DISTINCT thread_id FROM question_report WHERE question_id IN ("
-                        + placeholders
-                        + ")",
-                String.class,
-                questionIds.toArray());
-    }
-
-    private List<String> questionIdsForTopics(List<String> topicIds) {
-        if (topicIds.isEmpty()) {
-            return List.of();
-        }
-        String placeholders = String.join(",", java.util.Collections.nCopies(topicIds.size(), "?"));
-        return jdbcTemplate.queryForList(
-                "SELECT question_id FROM question_entry WHERE topic_id IN (" + placeholders + ")",
-                String.class,
-                topicIds.toArray());
-    }
-
-    private void refreshCountersAndPublication(String topicId, String deletedUserId) {
-        jdbcTemplate.update("DELETE FROM topic_questions_counter WHERE topic_id = ?", topicId);
-        jdbcTemplate.update(
-                """
-                INSERT INTO topic_questions_counter (topic_id, question_status, counter)
-                SELECT ?, status, count(*) FROM question_entry
-                WHERE topic_id = ? GROUP BY status
-                """,
-                topicId,
-                topicId);
-        Integer remaining =
-                jdbcTemplate.queryForObject(
-                        """
-                        SELECT count(*) FROM question_entry
-                        WHERE topic_id = ? AND status = 'APPROVED'
-                        """,
-                        Integer.class,
-                        topicId);
-        String currentStatus =
-                jdbcTemplate.queryForObject(
-                        "SELECT status FROM topic_entry WHERE topic_id = ?", String.class, topicId);
-        if ("PUBLISHED".equals(currentStatus) && (remaining == null || remaining < 7)) {
-            // Passage par l'agrégat : le statut ne doit pas être divergent entre l'event store
-            // et la projection (contrairement à une mise à jour SQL directe).
-            commandGateway.sendAndWait(
-                    new TopicCommand.DraftTopicCommand(topicId, Requester.system(), "ACCOUNT_DELETED"));
-            String ownerId =
-                    jdbcTemplate.queryForObject(
-                            "SELECT creator_id FROM topic_entry WHERE topic_id = ?",
-                            String.class,
-                            topicId);
-            eventGateway.publish(
-                    new TopicUnpublishedAfterAccountDeletionEvent(
-                            topicId,
-                            ownerId,
-                            deletedUserId,
-                            remaining == null ? 0 : remaining,
-                            Instant.now()));
+                    Requester.system(),
+                    TopicUnpublishReason.ACCOUNT_DELETION,
+                    at));
         }
     }
 }

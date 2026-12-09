@@ -1,40 +1,62 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
-import com.joutio.theme.domain.model.TopicModeration;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.port.out.TopicModerationRepositoryPort;
-import com.joutio.theme.infrastructure.out.persistence.entity.TopicModerationEntity;
+import com.joutio.theme.domain.query.TopicModeration;
+import com.joutio.theme.infrastructure.out.persistence.entity.TopicModerationJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.repository.TopicModerationJpaRepository;
+import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
 @Component
+@SecondaryAdapter
 public class TopicModerationRepositoryAdapter implements TopicModerationRepositoryPort {
 
-    private final TopicModerationJpaRepository repository;
+    private final TopicModerationJpaRepository moderations;
 
-    public TopicModerationRepositoryAdapter(TopicModerationJpaRepository repository) {
-        this.repository = repository;
+    public TopicModerationRepositoryAdapter(TopicModerationJpaRepository moderations) {
+        this.moderations = moderations;
     }
 
     @Override
     @Transactional
-    public void save(TopicModeration moderation) {
-        TopicModerationEntity entity = new TopicModerationEntity();
-        entity.setTopicId(moderation.topicId());
+    public TopicModeration save(TopicModeration moderation) {
+        TopicModerationJpaEntity entity = moderations.findById(moderation.topicId().value())
+                .orElseGet(TopicModerationJpaEntity::new);
+        entity.setTopicId(moderation.topicId().value());
         entity.setPendingQuestions(moderation.pendingQuestions());
         entity.setReportedQuestions(moderation.reportedQuestions());
         entity.setSuspendedQuestions(moderation.suspendedQuestions());
-        entity.setVersion(moderation.version());
-        repository.save(entity);
+        return toModeration(moderations.saveAndFlush(entity));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<TopicModeration> findById(String topicId) {
-        return repository.findById(topicId).map(entity -> new TopicModeration(entity.getTopicId(),
-                entity.getPendingQuestions(), entity.getReportedQuestions(), entity.getSuspendedQuestions(),
-                entity.getVersion()));
+    public Optional<TopicModeration> find(TopicIdentifier topicId) {
+        return moderations.findById(topicId.value()).map(TopicModerationRepositoryAdapter::toModeration);
+    }
+
+    @Override
+    @Transactional
+    public void delete(TopicIdentifier topicId) {
+        moderations.deleteById(topicId.value());
+    }
+
+    @Override
+    @Transactional
+    public void deleteAll() {
+        moderations.deleteAllInBatch();
+    }
+
+    private static TopicModeration toModeration(TopicModerationJpaEntity entity) {
+        return new TopicModeration(
+                new TopicIdentifier(entity.getTopicId()),
+                entity.getPendingQuestions(),
+                entity.getReportedQuestions(),
+                entity.getSuspendedQuestions(),
+                entity.getVersion());
     }
 }

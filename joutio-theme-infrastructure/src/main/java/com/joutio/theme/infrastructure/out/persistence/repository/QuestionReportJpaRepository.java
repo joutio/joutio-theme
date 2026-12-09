@@ -1,36 +1,20 @@
 package com.joutio.theme.infrastructure.out.persistence.repository;
 
-import com.joutio.theme.domain.model.QuestionReportStatus;
-import com.joutio.theme.infrastructure.out.persistence.entity.QuestionReportEntity;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
-
+import java.time.Instant;
 import java.util.List;
 
-@Repository
-public interface QuestionReportJpaRepository extends JpaRepository<QuestionReportEntity, String> {
+import com.joutio.theme.infrastructure.out.persistence.entity.QuestionReportJpaEntity;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-    List<QuestionReportEntity> findByQuestionIdOrderByCreatedAtDesc(String questionId);
+public interface QuestionReportJpaRepository extends JpaRepository<QuestionReportJpaEntity, String> {
 
-    List<QuestionReportEntity> findByQuestionIdAndStatusOrderByCreatedAtDesc(
-            String questionId, QuestionReportStatus status);
+    List<QuestionReportJpaEntity> findByQuestionId(String questionId);
 
-    long countByStatus(QuestionReportStatus status);
+    List<QuestionReportJpaEntity> findByQuestionIdAndStatus(String questionId, String status);
 
-    @Query("SELECT COUNT(DISTINCT r.questionId) FROM QuestionReportEntity r WHERE r.status = :status")
-    long countDistinctQuestionIdByStatus(@Param("status") QuestionReportStatus status);
+    List<QuestionReportJpaEntity> findByReporterId(String reporterId);
 
-    @Query("""
-            SELECT COUNT(DISTINCT r.reporterId)
-            FROM QuestionReportEntity r
-            WHERE r.questionId = :questionId
-              AND r.status <> com.joutio.theme.domain.model.QuestionReportStatus.RESOLVED
-              AND r.createdAt >= :since
-              AND r.reporterId <> :excludedReporterId
-            """)
-    int countDistinctUnresolvedReportersSince(@Param("questionId") String questionId,
-                                              @Param("since") java.time.Instant since,
-                                              @Param("excludedReporterId") String excludedReporterId);
+    List<QuestionReportJpaEntity> findByQuestionIdAndCreatedAtGreaterThanEqual(String questionId, Instant since);
+
+    long countByStatus(String status);
 }

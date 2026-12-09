@@ -1,6 +1,7 @@
 package com.joutio.theme.infrastructure.config.seed;
 
 import com.joutio.theme.domain.exception.TopicProblems;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
@@ -192,21 +193,29 @@ public class SeedDataLoader {
         if (raw == null || raw.isEmpty()) {
             return null;
         }
+        TopicIdentifier topic = new TopicIdentifier(topicId);
         Map<Language, Map<String, String>> byLanguage = new EnumMap<>(Language.class);
-        raw.forEach((code, byTier) -> {
+        for (Map.Entry<String, Map<String, String>> entry : raw.entrySet()) {
             Language language;
             try {
-                language = Language.fromCode(code);
+                language = Language.fromCode(entry.getKey());
             } catch (RuntimeException error) {
-                throw new SeedDataValidationException("topic.titles: unknown language '" + code + "'");
+                throw new SeedDataValidationException("topic.titles: unknown language '" + entry.getKey() + "'");
             }
-            byLanguage.put(language, byTier);
-        });
-        try {
-            return TopicTitles.normalize(topicId, byLanguage);
-        } catch (TopicProblems.InvalidTopicTitlesProblem error) {
-            throw new SeedDataValidationException("topic.titles: " + error.getDetail());
+            Map<String, String> titles;
+            try {
+                titles = TopicTitles.normalize(topic, entry.getValue());
+            } catch (TopicProblems.InvalidTopicTitlesProblem error) {
+                throw new SeedDataValidationException("topic.titles: " + error.getDetail());
+            }
+            if (!titles.isEmpty()) {
+                byLanguage.put(language, titles);
+            }
         }
+        if (byLanguage.isEmpty()) {
+            return null;
+        }
+        return byLanguage;
     }
 
     private Map<Language, QuestionContent> validateTranslations(Map<String, RawSeedTranslation> rawTranslations,

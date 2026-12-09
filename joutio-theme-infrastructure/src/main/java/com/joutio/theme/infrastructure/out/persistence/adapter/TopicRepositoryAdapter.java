@@ -1,213 +1,165 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
-import com.joutio.theme.domain.model.Topic;
+import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.microservice.core.infrastructure.adapter.AnnotationSearchableEntity;
+import com.joutio.microservice.core.infrastructure.adapter.JpaSearchAdapter;
+import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
+import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.SearchText;
 import com.joutio.theme.domain.model.TopicCategory;
-import com.joutio.theme.domain.model.TopicFacetCount;
-import com.joutio.theme.domain.model.TopicPage;
-import com.joutio.theme.domain.model.TopicRules;
-import com.joutio.theme.domain.model.TopicSort;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicTeamRole;
-import com.joutio.theme.domain.port.out.TopicPopularityRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicRepositoryPort;
-import com.joutio.theme.infrastructure.out.persistence.entity.TopicEntity;
-import com.joutio.theme.infrastructure.out.persistence.entity.TopicFollowerRefEntity;
-import com.joutio.theme.infrastructure.out.persistence.mapper.TopicEntityMapper;
+import com.joutio.theme.domain.query.Topic;
+import com.joutio.theme.domain.query.TopicMember;
+import com.joutio.theme.infrastructure.out.persistence.entity.TopicJpaEntity;
+import com.joutio.theme.infrastructure.out.persistence.entity.TopicMemberJpaEmbeddable;
 import com.joutio.theme.infrastructure.out.persistence.repository.TopicJpaRepository;
-import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Root;
-import jakarta.persistence.criteria.Subquery;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 @Component
+@SecondaryAdapter
 public class TopicRepositoryAdapter implements TopicRepositoryPort {
 
-    private final TopicJpaRepository topicJpaRepository;
-    private final TopicPopularityRepositoryPort popularities;
-    private final JdbcTemplate jdbc;
+    private final TopicJpaRepository topics;
+    private final JpaSearchAdapter<TopicJpaEntity> search;
 
-    public TopicRepositoryAdapter(TopicJpaRepository topicJpaRepository, TopicPopularityRepositoryPort popularities,
-                                  JdbcTemplate jdbc) {
-        this.topicJpaRepository = topicJpaRepository;
-        this.popularities = popularities;
-        this.jdbc = jdbc;
+    public TopicRepositoryAdapter(TopicJpaRepository topics) {
+        this.topics = topics;
+        this.search = new JpaSearchAdapter<>(topics, new AnnotationSearchableEntity(TopicJpaEntity.class));
     }
 
-    /** La ligne du sujet et son équipe ({@code topic_team_member}, sans le créateur, porté par la ligne). */
     @Override
     @Transactional
     public void save(Topic topic) {
-        topicJpaRepository.save(TopicEntityMapper.toEntity(topic));
-        jdbc.update("DELETE FROM topic_team_member WHERE topic_id = ?", topic.topicId());
-        topic.members().forEach((userId, role) -> {
-            if (role != TopicTeamRole.CREATOR) {
-                jdbc.update("INSERT INTO topic_team_member(topic_id, user_id, role) VALUES (?, ?, ?)",
-                        topic.topicId(), userId, role.name());
-            }
-        });
+        TopicJpaEntity entity = topics.findById(topic.topicId().value()).orElseGet(TopicJpaEntity::new);
+        entity.setTopicId(topic.topicId().value());
+        entity.setNames(LanguageMaps.byCode(topic.names()));
+        entity.setDescriptions(LanguageMaps.byCode(topic.descriptions()));
+        entity.setNameFr(topic.names().getOrDefault(Language.FR, ""));
+        entity.setSearchText(searchText(topic.names()));
+        entity.setCategory(topic.category().name());
+        entity.setStatus(topic.status().name());
+        entity.setCreatorId(topic.creatorId().value());
+        entity.setUpdatedBy(topic.updatedBy().value());
+        entity.setImageUrl(topic.imageUrl());
+        entity.setBannerUrl(topic.bannerUrl());
+        entity.setPictogramUrl(topic.pictogramUrl());
+        entity.setTitles(LanguageMaps.byCode(topic.titles()));
+        entity.setCreatedAt(topic.createdAt());
+        entity.setUpdatedAt(topic.updatedAt());
+        entity.setOfficial(topic.official());
+        entity.setClosed(topic.closed());
+        entity.setClosedReason(topic.closedReason());
+        entity.setVersion(topic.version());
+        entity.getMembers().clear();
+        for (TopicMember member : topic.members()) {
+            TopicMemberJpaEmbeddable stored = new TopicMemberJpaEmbeddable();
+            stored.setMemberId(member.memberId().value());
+            stored.setRole(member.role().name());
+            entity.getMembers().add(stored);
+        }
+        topics.save(entity);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Topic> findById(String topicId) {
-        return topicJpaRepository.findById(topicId).map(entity -> toDomain(List.of(entity)).getFirst());
+    public Optional<Topic> findById(TopicIdentifier topicId) {
+        return topics.findById(topicId.value()).map(TopicRepositoryAdapter::toTopic);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public boolean existsById(String topicId) {
-        return topicJpaRepository.existsById(topicId);
+    public List<Topic> findAllById(Collection<TopicIdentifier> topicIds) {
+        List<String> ids = new ArrayList<>();
+        for (TopicIdentifier topicId : topicIds) {
+            ids.add(topicId.value());
+        }
+        return toTopics(topics.findAllById(ids));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Topic> findAll() {
+        return toTopics(topics.findAll());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Topic> findByMember(PlayerIdentifier playerId) {
+        return toTopics(topics.findByMembersMemberId(playerId.value()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Topic> findByCreator(PlayerIdentifier creatorId) {
+        return toTopics(topics.findByCreatorId(creatorId.value()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SearchResponse<Topic> search(SearchRequest request) {
+        return search.findAll(request).map(TopicRepositoryAdapter::toTopic);
     }
 
     @Override
     @Transactional
-    public void deleteById(String topicId) {
-        jdbc.update("DELETE FROM topic_team_member WHERE topic_id = ?", topicId);
-        topicJpaRepository.deleteById(topicId);
+    public void delete(TopicIdentifier topicId) {
+        topics.deleteById(topicId.value());
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<TopicFacetCount> countByCategory(String normalizedName, String followedBy) {
-        return topicJpaRepository.countByCategory(TopicStatus.PUBLISHED, normalizedName, followedBy).stream()
-                .map(row -> new TopicFacetCount((TopicCategory) row[0], ((Number) row[1]).longValue()))
-                .toList();
+    static String searchText(Map<Language, String> names) {
+        List<String> normalized = new ArrayList<>();
+        for (String name : names.values()) {
+            normalized.add(SearchText.normalize(name));
+        }
+        return String.join(" ", normalized);
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public TopicPage findPage(String normalizedName, TopicCategory category, String followedBy, TopicSort sort,
-                              Instant now, int page, int size) {
-        Page<TopicEntity> result = sort == TopicSort.TRENDING
-                ? topicJpaRepository.findTrending(TopicStatus.PUBLISHED, normalizedName, category, followedBy,
-                        now.minus(TopicRules.TRENDING_WINDOW), PageRequest.of(page, size))
-                : topicJpaRepository.findAll(publishedFilter(normalizedName, category, followedBy),
-                        PageRequest.of(page, size, sortFor(sort)));
-        return page(result);
+    private static List<Topic> toTopics(List<TopicJpaEntity> entities) {
+        List<Topic> result = new ArrayList<>();
+        for (TopicJpaEntity entity : entities) {
+            result.add(toTopic(entity));
+        }
+        return result;
     }
 
-    private TopicPage page(Page<TopicEntity> result) {
-        List<Topic> topics = toDomain(result.getContent());
-        return TopicPage.builder()
-                .topics(topics)
-                .popularities(popularities.findAllById(topics.stream().map(Topic::topicId).toList()))
-                .page(result.getNumber())
-                .size(result.getSize())
-                .totalElements(result.getTotalElements())
-                .totalPages(result.getTotalPages())
+    private static Topic toTopic(TopicJpaEntity entity) {
+        List<TopicMember> members = new ArrayList<>();
+        for (TopicMemberJpaEmbeddable member : entity.getMembers()) {
+            members.add(new TopicMember(
+                    new PlayerIdentifier(member.getMemberId()),
+                    TopicTeamRole.valueOf(member.getRole())));
+        }
+        return Topic.builder()
+                .topicId(new TopicIdentifier(entity.getTopicId()))
+                .names(LanguageMaps.byLanguage(entity.getNames()))
+                .descriptions(LanguageMaps.byLanguage(entity.getDescriptions()))
+                .category(TopicCategory.valueOf(entity.getCategory()))
+                .status(TopicStatus.valueOf(entity.getStatus()))
+                .creatorId(new PlayerIdentifier(entity.getCreatorId()))
+                .updatedBy(new PlayerIdentifier(entity.getUpdatedBy()))
+                .imageUrl(entity.getImageUrl())
+                .bannerUrl(entity.getBannerUrl())
+                .pictogramUrl(entity.getPictogramUrl())
+                .titles(LanguageMaps.byLanguage(entity.getTitles()))
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .official(entity.isOfficial())
+                .closed(entity.isClosed())
+                .closedReason(entity.getClosedReason())
+                .members(members)
+                .version(entity.getVersion())
                 .build();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public TopicPage findByCreatorId(String creatorId, int page, int size) {
-        return page(topicJpaRepository.findByCreatorIdOrderByUpdatedAtDesc(creatorId, PageRequest.of(page, size)));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Topic> findMostFollowed(TopicCategory category, Collection<String> excludedTopicIds, int limit) {
-        Specification<TopicEntity> filter = publishedFilter(null, category, null);
-        if (!excludedTopicIds.isEmpty()) {
-            filter = filter.and((root, query, cb) -> cb.not(root.get("topicId").in(excludedTopicIds)));
-        }
-        return toDomain(topicJpaRepository.findAll(filter, PageRequest.of(0, limit, sortFor(TopicSort.POPULAR)))
-                .getContent());
-    }
-
-    private Specification<TopicEntity> publishedFilter(String normalizedName, TopicCategory category,
-                                                       String followedBy) {
-        return (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.equal(root.get("status"), TopicStatus.PUBLISHED));
-            if (normalizedName != null) {
-                String pattern = "%" + normalizedName + "%";
-                predicates.add(cb.or(
-                        cb.like(root.get("nameFrNormalized"), pattern),
-                        cb.like(root.get("nameEnNormalized"), pattern)));
-            }
-            if (category != null) {
-                predicates.add(cb.equal(root.get("category"), category));
-            }
-            if (followedBy != null) {
-                Subquery<String> followed = query.subquery(String.class);
-                Root<TopicFollowerRefEntity> follow = followed.from(TopicFollowerRefEntity.class);
-                followed.select(follow.get("id").get("topicId")).where(
-                        cb.equal(follow.get("id").get("userId"), followedBy),
-                        cb.equal(follow.get("id").get("topicId"), root.get("topicId")));
-                predicates.add(cb.exists(followed));
-            }
-            return cb.and(predicates.toArray(Predicate[]::new));
-        };
-    }
-
-    private Sort sortFor(TopicSort sort) {
-        if (sort == TopicSort.ALPHA) {
-            return Sort.by("nameFr").ascending();
-        }
-        if (sort == TopicSort.MOST_PLAYED) {
-            // Parties créées sur le sujet (`TopicPopularityAggregate`).
-            return Sort.by(Sort.Order.desc("popularity.games"), Sort.Order.asc("nameFr"));
-        }
-        if (sort == TopicSort.RECENT) {
-            // Publication, ajout ou retrait d'une question approuvée (`TopicPopularity.freshAt`) : un renommage, une
-            // image ou l'édition d'une question ne font pas remonter le sujet.
-            return Sort.by(Sort.Order.desc("popularity.freshAt"), Sort.Order.asc("nameFr"));
-        }
-        return Sort.by(Sort.Order.desc("popularity.followers"), Sort.Order.asc("nameFr"));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Topic> findAllForAdmin() {
-        return toDomain(topicJpaRepository.findAll(Sort.by(Sort.Order.asc("nameFr"))));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Topic> findByMember(String userId) {
-        List<String> topicIds = jdbc.queryForList("""
-                SELECT t.topic_id FROM topic_entry t
-                WHERE t.creator_id = ?
-                   OR EXISTS (SELECT 1 FROM topic_team_member m WHERE m.topic_id = t.topic_id AND m.user_id = ?)
-                ORDER BY t.updated_at DESC NULLS LAST, t.topic_id""", String.class, userId, userId);
-        Map<String, TopicEntity> entities = topicJpaRepository.findAllById(topicIds).stream()
-                .collect(Collectors.toMap(TopicEntity::getTopicId, entity -> entity));
-        return toDomain(topicIds.stream().map(entities::get).filter(Objects::nonNull).toList());
-    }
-
-    /** Les sujets et leur équipe, lue en une requête. */
-    private List<Topic> toDomain(List<TopicEntity> entities) {
-        if (entities.isEmpty()) {
-            return List.of();
-        }
-        Map<String, Map<String, TopicTeamRole>> teams = new HashMap<>();
-        entities.forEach(entity -> teams.computeIfAbsent(entity.getTopicId(), _ -> new LinkedHashMap<>())
-                .put(entity.getCreatorId(), TopicTeamRole.CREATOR));
-        jdbc.query("SELECT topic_id, user_id, role FROM topic_team_member WHERE topic_id = ANY(?) ORDER BY user_id",
-                rs -> {
-                    teams.get(rs.getString(1)).putIfAbsent(rs.getString(2), TopicTeamRole.valueOf(rs.getString(3)));
-                },
-                (Object) entities.stream().map(TopicEntity::getTopicId).toArray(String[]::new));
-        return entities.stream()
-                .map(entity -> TopicEntityMapper.toDomain(entity, Map.copyOf(teams.get(entity.getTopicId()))))
-                .toList();
     }
 }

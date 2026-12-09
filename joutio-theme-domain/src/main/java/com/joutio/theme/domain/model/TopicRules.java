@@ -11,6 +11,6 @@ public interface TopicRules {
      int MAX_BANNER_URL_LENGTH = 1024;
      int MAX_PICTOGRAM_URL_LENGTH = 1024;
 
-     /** Fenêtre des parties récentes du tri {@link TopicSort#TRENDING}. */
+     /** Fenêtre des parties récentes des sujets « En ce moment ». */
      Duration TRENDING_WINDOW = Duration.ofHours(24);
 }

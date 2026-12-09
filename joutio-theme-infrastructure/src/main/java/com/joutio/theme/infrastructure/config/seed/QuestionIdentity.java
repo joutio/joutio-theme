@@ -1,7 +1,8 @@
 package com.joutio.theme.infrastructure.config.seed;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
-import com.joutio.theme.domain.model.Question;
+import com.joutio.theme.domain.model.QuestionContent;
+import com.joutio.theme.domain.query.Question;
 
 /**
  * Identité stable d'une question de seed : le texte peut être dupliqué dans un thème
@@ -22,7 +23,12 @@ public record QuestionIdentity(String text, String imageKey) {
     }
 
     public static QuestionIdentity of(Question question) {
-        return new QuestionIdentity(question.text(), imageKey(question.imageUrl()));
+        QuestionContent french = question.contents().get(Language.FR);
+        String text = null;
+        if (french != null) {
+            text = french.text();
+        }
+        return new QuestionIdentity(text, imageKey(question.imageUrl()));
     }
 
     /** Fin du chemin de l'image (au plus trois segments), sans schéma, hôte ni préfixe de bucket. */

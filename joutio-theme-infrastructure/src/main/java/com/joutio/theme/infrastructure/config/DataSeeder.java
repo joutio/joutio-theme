@@ -3,17 +3,19 @@ package com.joutio.theme.infrastructure.config;
 import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.command.TopicCommand;
-import com.joutio.theme.domain.model.QuestionPatch;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicSeedPolicyPort;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import com.joutio.theme.domain.exception.QuestionProblems;
 import com.joutio.theme.domain.exception.TopicProblems;
-import com.joutio.theme.domain.model.Question;
+import com.joutio.theme.domain.query.Question;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionStatus;
-import com.joutio.theme.domain.model.Topic;
+import com.joutio.theme.domain.query.Topic;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.infrastructure.config.seed.QuestionIdentity;
 import com.joutio.theme.infrastructure.config.seed.QuestionSeedDefinition;
@@ -36,6 +38,7 @@ import org.springframework.web.client.ResourceAccessException;
 
 import java.net.ConnectException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -84,7 +87,7 @@ public class DataSeeder {
     private static final int SEED_MAX_ATTEMPTS = 4;
     private static final long SEED_RETRY_DELAY_INCREMENT_MS = 2_000;
 
-    private final com.joutio.theme.domain.port.out.TopicSeedPolicyPort seedPolicy;
+    private final TopicSeedPolicyPort seedPolicy;
     private final CommandGateway commands;
     private final TopicRepositoryPort topics;
     private final QuestionRepositoryPort questions;
@@ -98,7 +101,7 @@ public class DataSeeder {
     private final Counter retriesCounter;
 
     public DataSeeder(
-            com.joutio.theme.domain.port.out.TopicSeedPolicyPort seedPolicy,
+            TopicSeedPolicyPort seedPolicy,
             CommandGateway commands,
             TopicRepositoryPort topics,
             QuestionRepositoryPort questions,
@@ -245,11 +248,11 @@ public class DataSeeder {
     }
 
     private TopicSeedOutcome seedTopic(TopicSeedDefinition definition) {
-        String topicId = definition.topicId();
+        TopicIdentifier topicId = new TopicIdentifier(definition.topicId());
         if (seedPolicy.isLocked(topicId)) return TopicSeedOutcome.SKIPPED;
         boolean createdTopic = false;
 
-        if (!topics.existsById(topicId)) {
+        if (topics.findById(topicId).isEmpty()) {
             try {
                 // Les sujets du seed sont éditoriaux : badge « Officiel » dès la création.
                 send(new TopicCommand.CreateTopicCommand(
@@ -260,8 +263,9 @@ public class DataSeeder {
                         definition.category(),
                         definition.imageUrl(),
                         definition.pictogramUrl(),
-                        definition.titles(),
-                        true));
+                        titles(definition),
+                        true,
+                        Instant.now()));
                 createdTopic = true;
                 logger.info("Created topic '{}' ({})", definition.displayName(), topicId);
             } catch (CompletionException e) {
@@ -276,10 +280,10 @@ public class DataSeeder {
 
         Topic topic = awaitTopic(topicId);
         if (!topic.official()) {
-            send(new TopicCommand.SetTopicOfficialCommand(topicId, Requester.system(), true));
+            send(new TopicCommand.UpdateTopicOfficialCommand(topicId, Requester.system(), true, Instant.now()));
         }
-        if (topic.status() == TopicStatus.ARCHIVED) {
-            logger.warn("Topic {} is archived, skipping", topicId);
+        if (topic.closed()) {
+            logger.warn("Topic {} is closed, skipping", topicId);
             return TopicSeedOutcome.SKIPPED;
         }
 
@@ -323,7 +327,7 @@ public class DataSeeder {
             long questionStartedAt = System.nanoTime();
             Question existing = existingByIdentity.remove(QuestionIdentity.of(question));
             if (existing == null) {
-                String questionId = createQuestion(topicId, question);
+                QuestionIdentifier questionId = createQuestion(topicId, question);
                 if (questionId != null) {
                     createdQuestions++;
                 }
@@ -343,7 +347,7 @@ public class DataSeeder {
         Topic refreshed = awaitTopic(topicId);
         if (refreshed.status() == TopicStatus.DRAFT) {
             try {
-                send(new TopicCommand.PublishTopicCommand(topicId, Requester.system()));
+                send(new TopicCommand.PublishTopicCommand(topicId, Requester.system(), Instant.now()));
             } catch (CompletionException e) {
                 if (!isTopicNotInDraft(e)) {
                     throw e;
@@ -372,8 +376,8 @@ public class DataSeeder {
                 : TopicSeedOutcome.SKIPPED;
     }
 
-    private String createQuestion(String topicId, QuestionSeedDefinition question) {
-        String questionId = UUID.randomUUID().toString();
+    private QuestionIdentifier createQuestion(TopicIdentifier topicId, QuestionSeedDefinition question) {
+        QuestionIdentifier questionId = new QuestionIdentifier(UUID.randomUUID().toString());
         try {
             send(new QuestionCommand.CreateQuestionCommand(
                     questionId,
@@ -381,7 +385,8 @@ public class DataSeeder {
                     topicId,
                     question.contents(),
                     question.correctAnswer(),
-                    question.imageUrl()));
+                    question.imageUrl(),
+                    Instant.now()));
         } catch (CompletionException e) {
             if (!isAggregateAlreadyExists(e)) {
                 throw e;
@@ -395,11 +400,11 @@ public class DataSeeder {
     }
 
     /** Pose la difficulté initiale du seed sur une question fraîchement créée. */
-    private void applySeedDifficulty(String questionId, QuestionSeedDefinition question) {
+    private void applySeedDifficulty(QuestionIdentifier questionId, QuestionSeedDefinition question) {
         if (question.difficulty() == null) {
             return;
         }
-        send(new QuestionCommand.UpdateQuestionDifficultyCommand(questionId, question.difficulty()));
+        send(new QuestionCommand.UpdateQuestionDifficultyCommand(questionId, question.difficulty(), Instant.now()));
     }
 
     /**
@@ -410,7 +415,10 @@ public class DataSeeder {
         if (existing.difficulty() != null || question.difficulty() == null) {
             return 0;
         }
-        send(new QuestionCommand.UpdateQuestionDifficultyCommand(existing.questionId(), question.difficulty()));
+        send(new QuestionCommand.UpdateQuestionDifficultyCommand(
+                existing.questionId(),
+                question.difficulty(),
+                Instant.now()));
         return 1;
     }
 
@@ -425,16 +433,19 @@ public class DataSeeder {
             return 0;
         }
 
-        Map<Language, QuestionPatch.Content> patch = new EnumMap<>(Language.class);
-        missing.forEach((language, content) -> patch.put(language, QuestionPatch.Content.of(content)));
-        send(new QuestionCommand.EditQuestionCommand(
-                existing.questionId(), Requester.system(), new QuestionPatch(patch, null, null)));
+        for (QuestionContent content : missing.values()) {
+            send(new QuestionCommand.UpdateQuestionContentCommand(
+                    existing.questionId(),
+                    Requester.system(),
+                    content,
+                    Instant.now()));
+        }
         return missing.size();
     }
 
-    private void approveQuestion(String questionId) {
+    private void approveQuestion(QuestionIdentifier questionId) {
         try {
-            send(new QuestionCommand.ApproveQuestionCommand(questionId, Requester.system()));
+            send(new QuestionCommand.ApproveQuestionCommand(questionId, Requester.system(), Instant.now()));
         } catch (CompletionException e) {
             if (!isAlreadyApproved(e)) {
                 throw e;
@@ -447,17 +458,17 @@ public class DataSeeder {
      * stable de reparation, les identifiants de questions etant aleatoires. Les textes peuvent etre
      * dupliques (questions visuelles), la paire (texte, imageUrl) est unique.
      */
-    private Map<QuestionIdentity, Question> findQuestionsByIdentity(String topicId) {
+    private Map<QuestionIdentity, Question> findQuestionsByIdentity(TopicIdentifier topicId) {
         Map<QuestionIdentity, Question> byIdentity = new HashMap<>();
         questions
-                .findByTopicId(topicId)
+                .findByTopic(topicId)
                 .forEach(
                         question ->
                                 byIdentity.putIfAbsent(QuestionIdentity.of(question), question));
         return byIdentity;
     }
 
-    private Topic awaitTopic(String topicId) {
+    private Topic awaitTopic(TopicIdentifier topicId) {
         long deadlineMs = System.currentTimeMillis() + TOPIC_READ_TIMEOUT_MS;
 
         while (System.currentTimeMillis() < deadlineMs) {
@@ -473,17 +484,15 @@ public class DataSeeder {
     }
 
     /**
-     * Attend que le read-model contienne {@code expectedApprovedCount} questions approuvees. Le
-     * compteur agrege {@code topic_entry.questions_counter} est volontairement ignore : il peut
-     * etre transitoirement desynchronise pendant un rollout, alors que le statut des questions
-     * (source de verite de la publication) est fiable.
+     * Attend que le read model contienne {@code expectedApprovedCount} questions approuvées : leur statut est la
+     * source de vérité de la publication.
      */
-    private void awaitApprovedQuestions(String topicId, int expectedApprovedCount) {
+    private void awaitApprovedQuestions(TopicIdentifier topicId, int expectedApprovedCount) {
         long deadlineMs = System.currentTimeMillis() + APPROVAL_WAIT_TIMEOUT_MS;
 
         while (System.currentTimeMillis() < deadlineMs) {
             long approvedCount =
-                    questions.findByTopicId(topicId).stream()
+                    questions.findByTopic(topicId).stream()
                             .filter(question -> question.status() == QuestionStatus.APPROVED)
                             .count();
 
@@ -538,6 +547,14 @@ public class DataSeeder {
         CREATED,
         REPAIRED,
         SKIPPED
+    }
+
+    /** Les titres du seed, langue par langue (vide sans titres). */
+    private static Map<Language, Map<String, String>> titles(TopicSeedDefinition definition) {
+        if (definition.titles() == null) {
+            return Map.of();
+        }
+        return definition.titles();
     }
 
     /** Envoie la commande et attend son résultat ; un refus remonte en {@link CompletionException}. */

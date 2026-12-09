@@ -5,22 +5,25 @@ import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.event.QuestionEvent;
 import com.joutio.theme.domain.exception.QuestionProblems;
 import com.joutio.theme.domain.exception.TopicProblems;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionChoice;
 import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionDifficulty;
-import com.joutio.theme.domain.model.QuestionPatch;
 import com.joutio.theme.domain.model.QuestionReportRules;
 import com.joutio.theme.domain.model.QuestionRules;
 import com.joutio.theme.domain.model.QuestionStatus;
-import com.joutio.theme.domain.model.QuestionSuspensionReason;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicPermissions;
-import com.joutio.theme.domain.port.out.TopicTeamRepositoryPort;
+import com.joutio.theme.domain.model.TopicTeamRole;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
 import org.axonframework.modelling.command.AggregateLifecycle;
 import org.axonframework.spring.stereotype.Aggregate;
+import org.jmolecules.ddd.types.AggregateRoot;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.EnumMap;
@@ -28,148 +31,229 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Une question multilingue : un contenu par langue disponible, une bonne réponse et une illustration partagées, un
- * statut. Les droits viennent du {@link Requester} et de son rôle dans l'équipe du sujet, lu dans le read model de
- * l'équipe.
+ * Une question multilingue : un contenu par langue, une bonne réponse et une illustration partagées, un statut. Les
+ * commandes d'un joueur arrivent par {@code QuestionCommandHandler}, avec le rôle du demandeur dans l'équipe du sujet
+ * ({@link TopicPermissions}) ; la suspension et la difficulté viennent du système.
  */
 @Aggregate
-public class QuestionAggregate {
+public class QuestionAggregate implements AggregateRoot<QuestionAggregate, QuestionIdentifier> {
 
-    @AggregateIdentifier private String questionId;
-    private String topicId;
-    private String creatorId;
-    private Map<Language, QuestionContent> contents = new EnumMap<>(Language.class);
+    @AggregateIdentifier
+    private QuestionIdentifier questionId;
+    private TopicIdentifier topicId;
+    private PlayerIdentifier creatorId;
+    private final Map<Language, QuestionContent> contents = new EnumMap<>(Language.class);
     private QuestionChoice correctAnswer;
-    private String imageUrl;
+    private @Nullable String imageUrl;
     private QuestionStatus status;
-    private QuestionDifficulty difficulty;
+    private @Nullable QuestionDifficulty difficulty;
     /** Dernière réactivation ou restauration : un signalement antérieur ne suspend plus. */
-    private Instant moderationResetAt;
+    private @Nullable Instant moderationResetAt;
 
-    protected QuestionAggregate() {}
-
-    @CommandHandler
-    public QuestionAggregate(QuestionCommand.CreateQuestionCommand command, TopicTeamRepositoryPort teams) {
-        Requester requester = command.requester();
-        if (!permissions(teams, command.topicId(), requester).canContribute()) {
-            throw new TopicProblems.TopicNotOwnerProblem(command.topicId(), requester.userId());
-        }
-        validateContents(command.questionId(), command.contents(), command.correctAnswer());
-        validateImageUrl(command.questionId(), command.imageUrl());
-        AggregateLifecycle.apply(new QuestionEvent.QuestionCreatedEvent(command.questionId(), command.topicId(),
-                Map.copyOf(command.contents()), command.correctAnswer(), blankToNull(command.imageUrl()),
-                requester.userId(), Instant.now()));
+    protected QuestionAggregate() {
     }
 
-    @CommandHandler
-    public void handle(QuestionCommand.EditQuestionCommand command, TopicTeamRepositoryPort teams) {
-        requireEditor(teams, command.requester());
-        QuestionPatch patch = command.patch();
-        Map<Language, QuestionContent> nextContents = patch.applyTo(contents);
-        QuestionChoice nextCorrect = patch.correctAnswer() == null ? correctAnswer : patch.correctAnswer();
-        String nextImage = patch.imageUrl() == null ? imageUrl : blankToNull(patch.imageUrl());
-        validateContents(questionId, nextContents, nextCorrect);
-        validateImageUrl(questionId, nextImage);
-        if (nextContents.equals(contents) && nextCorrect == correctAnswer && Objects.equals(nextImage, imageUrl)) {
+    @Override
+    public QuestionIdentifier getId() {
+        return questionId;
+    }
+
+    /** Le sujet de la question, pour lire le rôle du demandeur dans son équipe. */
+    public TopicIdentifier topicId() {
+        return topicId;
+    }
+
+    /** Ajoute la question au sujet (membre de l'équipe) ; {@code role} : le rôle du demandeur dans l'équipe. */
+    public QuestionAggregate(QuestionCommand.CreateQuestionCommand command, @Nullable TopicTeamRole role) {
+        QuestionIdentifier questionId = command.questionId();
+        Requester requester = command.requester();
+        requireContributor(command.topicId(), requester, role);
+        requireContents(questionId, command.contents(), command.correctAnswer());
+        String imageUrl = requireImageUrl(questionId, command.imageUrl());
+
+        AggregateLifecycle.apply(new QuestionEvent.QuestionCreatedEvent(
+                questionId,
+                command.topicId(),
+                Map.copyOf(command.contents()),
+                command.correctAnswer(),
+                imageUrl,
+                requester.playerId(),
+                command.createdAt()));
+    }
+
+    public void updateContent(QuestionCommand.UpdateQuestionContentCommand command, @Nullable TopicTeamRole role) {
+        requireEditor(command.requester(), role);
+        QuestionContent content = command.content();
+        requireContent(questionId, content.language(), content, correctAnswer);
+        if (content.equals(contents.get(content.language()))) {
             return;
         }
-        AggregateLifecycle.apply(new QuestionEvent.QuestionEditedEvent(questionId, topicId, Map.copyOf(nextContents),
-                nextCorrect, nextImage, command.requester().userId(), Instant.now()));
+        AggregateLifecycle.apply(new QuestionEvent.QuestionContentUpdatedEvent(
+                questionId,
+                topicId,
+                content,
+                command.requester().playerId(),
+                command.updatedAt()));
     }
 
-    @CommandHandler
-    public void handle(QuestionCommand.ApproveQuestionCommand command, TopicTeamRepositoryPort teams) {
-        requireManager(teams, command.requester());
+    public void updateCorrectAnswer(QuestionCommand.UpdateQuestionCorrectAnswerCommand command,
+                                    @Nullable TopicTeamRole role) {
+        requireEditor(command.requester(), role);
+        requireContents(questionId, contents, command.correctAnswer());
+        if (command.correctAnswer() == correctAnswer) {
+            return;
+        }
+        AggregateLifecycle.apply(new QuestionEvent.QuestionCorrectAnswerUpdatedEvent(
+                questionId,
+                topicId,
+                command.correctAnswer(),
+                command.requester().playerId(),
+                command.updatedAt()));
+    }
+
+    public void updateImage(QuestionCommand.UpdateQuestionImageCommand command, @Nullable TopicTeamRole role) {
+        requireEditor(command.requester(), role);
+        String next = requireImageUrl(questionId, command.imageUrl());
+        if (Objects.equals(next, imageUrl)) {
+            return;
+        }
+        AggregateLifecycle.apply(new QuestionEvent.QuestionImageUpdatedEvent(
+                questionId,
+                topicId,
+                next,
+                command.requester().playerId(),
+                command.updatedAt()));
+    }
+
+    public void approve(QuestionCommand.ApproveQuestionCommand command, @Nullable TopicTeamRole role) {
+        requireManager(command.requester(), role);
         if (status == QuestionStatus.ARCHIVED) {
-            throw new QuestionProblems.QuestionNotFoundProblem(questionId);
+            throw new QuestionProblems.QuestionNotFoundProblem(questionId.value());
         }
         if (status == QuestionStatus.APPROVED) {
-            throw new QuestionProblems.QuestionAlreadyApprovedProblem(questionId);
+            throw new QuestionProblems.QuestionAlreadyApprovedProblem(questionId.value());
         }
-        changeStatus(QuestionStatus.APPROVED, null, null, null, command.requester());
+        AggregateLifecycle.apply(new QuestionEvent.QuestionApprovedEvent(
+                questionId,
+                topicId,
+                command.requester().playerId(),
+                command.approvedAt()));
     }
 
-    @CommandHandler
-    public void handle(QuestionCommand.RejectQuestionCommand command, TopicTeamRepositoryPort teams) {
-        requireManager(teams, command.requester());
+    public void reject(QuestionCommand.RejectQuestionCommand command, @Nullable TopicTeamRole role) {
+        requireManager(command.requester(), role);
         if (status == QuestionStatus.REJECTED) {
-            throw new QuestionProblems.QuestionAlreadyRejectedProblem(questionId);
+            throw new QuestionProblems.QuestionAlreadyRejectedProblem(questionId.value());
         }
-        changeStatus(QuestionStatus.REJECTED, command.reason(), null, null, command.requester());
+        AggregateLifecycle.apply(new QuestionEvent.QuestionRejectedEvent(
+                questionId,
+                topicId,
+                command.reason(),
+                command.requester().playerId(),
+                command.rejectedAt()));
     }
 
-    @CommandHandler
-    public void handle(QuestionCommand.ResubmitQuestionCommand command, TopicTeamRepositoryPort teams) {
-        requireEditor(teams, command.requester());
-        if (status == QuestionStatus.REJECTED) {
-            changeStatus(QuestionStatus.PENDING, null, null, null, command.requester());
+    public void resubmit(QuestionCommand.ResubmitQuestionCommand command, @Nullable TopicTeamRole role) {
+        requireEditor(command.requester(), role);
+        if (status != QuestionStatus.REJECTED) {
+            return;
         }
+        AggregateLifecycle.apply(new QuestionEvent.QuestionResubmittedEvent(
+                questionId,
+                topicId,
+                command.requester().playerId(),
+                command.resubmittedAt()));
     }
 
+    /** Sans effet hors d'une question approuvée, ou pour un signalement antérieur à la dernière réactivation. */
     @CommandHandler
     public void handle(QuestionCommand.SuspendQuestionCommand command) {
         requireStaff(command.requester());
         if (status != QuestionStatus.APPROVED) {
             return;
         }
-        if (command.triggerReportedAt() != null && moderationResetAt != null
-                && !command.triggerReportedAt().isAfter(moderationResetAt)) {
-            // Rejeu d'un signalement antérieur à la dernière réactivation : ne pas re-suspendre.
+        if (reportedBeforeReset(command.triggerReportedAt())) {
             return;
         }
-        validateNote(command.note());
-        changeStatus(QuestionStatus.SUSPENDED, null, command.reason(), command.note(), command.requester());
+        requireNote(command.note());
+        AggregateLifecycle.apply(new QuestionEvent.QuestionSuspendedEvent(
+                questionId,
+                topicId,
+                command.reason(),
+                command.note(),
+                command.requester().playerId(),
+                command.suspendedAt()));
     }
 
-    @CommandHandler
-    public void handle(QuestionCommand.ReinstateQuestionCommand command, TopicTeamRepositoryPort teams) {
-        requireManager(teams, command.requester());
-        if (status == QuestionStatus.SUSPENDED) {
-            validateNote(command.note());
-            changeStatus(QuestionStatus.APPROVED, null, null, command.note(), command.requester());
+    public void reinstate(QuestionCommand.ReinstateQuestionCommand command, @Nullable TopicTeamRole role) {
+        requireManager(command.requester(), role);
+        if (status != QuestionStatus.SUSPENDED) {
+            return;
         }
+        requireNote(command.note());
+        AggregateLifecycle.apply(new QuestionEvent.QuestionReinstatedEvent(
+                questionId,
+                topicId,
+                command.note(),
+                command.requester().playerId(),
+                command.reinstatedAt()));
     }
 
-    @CommandHandler
-    public void handle(QuestionCommand.ArchiveQuestionCommand command, TopicTeamRepositoryPort teams) {
-        requireEditor(teams, command.requester());
-        if (status != QuestionStatus.ARCHIVED) {
-            validateNote(command.note());
-            changeStatus(QuestionStatus.ARCHIVED, null, null, command.note(), command.requester());
-        }
-    }
-
-    @CommandHandler
-    public void handle(QuestionCommand.RestoreQuestionCommand command, TopicTeamRepositoryPort teams) {
-        requireManager(teams, command.requester());
+    public void archive(QuestionCommand.ArchiveQuestionCommand command, @Nullable TopicTeamRole role) {
+        requireEditor(command.requester(), role);
         if (status == QuestionStatus.ARCHIVED) {
-            validateNote(command.note());
-            changeStatus(QuestionStatus.PENDING, null, null, command.note(), command.requester());
+            return;
         }
+        requireNote(command.note());
+        AggregateLifecycle.apply(new QuestionEvent.QuestionArchivedEvent(
+                questionId,
+                topicId,
+                command.note(),
+                command.requester().playerId(),
+                command.archivedAt()));
     }
 
-    @CommandHandler
-    public void handle(QuestionCommand.DeleteQuestionCommand command, TopicTeamRepositoryPort teams) {
-        requireEditor(teams, command.requester());
-        AggregateLifecycle.apply(new QuestionEvent.QuestionDeletedEvent(questionId, topicId,
-                command.requester().userId(), Instant.now()));
+    public void restore(QuestionCommand.RestoreQuestionCommand command, @Nullable TopicTeamRole role) {
+        requireManager(command.requester(), role);
+        if (status != QuestionStatus.ARCHIVED) {
+            return;
+        }
+        requireNote(command.note());
+        AggregateLifecycle.apply(new QuestionEvent.QuestionRestoredEvent(
+                questionId,
+                topicId,
+                command.note(),
+                command.requester().playerId(),
+                command.restoredAt()));
     }
 
-    /** Idempotent : le recalcul part à chaque réponse. */
+    public void delete(QuestionCommand.DeleteQuestionCommand command, @Nullable TopicTeamRole role) {
+        requireEditor(command.requester(), role);
+        AggregateLifecycle.apply(new QuestionEvent.QuestionDeletedEvent(
+                questionId,
+                topicId,
+                command.requester().playerId(),
+                command.deletedAt()));
+    }
+
+    /** Idempotente : le recalcul part à chaque réponse. */
     @CommandHandler
     public void handle(QuestionCommand.UpdateQuestionDifficultyCommand command) {
-        if (!Objects.equals(difficulty, command.difficulty())) {
-            AggregateLifecycle.apply(new QuestionEvent.QuestionDifficultyUpdatedEvent(questionId,
-                    command.difficulty(), Instant.now()));
+        if (command.difficulty() == difficulty) {
+            return;
         }
+        AggregateLifecycle.apply(new QuestionEvent.QuestionDifficultyUpdatedEvent(
+                questionId,
+                topicId,
+                command.difficulty(),
+                command.updatedAt()));
     }
 
     @EventSourcingHandler
-    public void on(QuestionEvent.QuestionCreatedEvent event) {
+    void on(QuestionEvent.QuestionCreatedEvent event) {
         questionId = event.questionId();
         topicId = event.topicId();
         creatorId = event.creatorId();
-        contents = new EnumMap<>(Language.class);
         contents.putAll(event.contents());
         correctAnswer = event.correctAnswer();
         imageUrl = event.imageUrl();
@@ -177,111 +261,166 @@ public class QuestionAggregate {
     }
 
     @EventSourcingHandler
-    public void on(QuestionEvent.QuestionEditedEvent event) {
-        contents = new EnumMap<>(Language.class);
-        contents.putAll(event.contents());
+    void on(QuestionEvent.QuestionContentUpdatedEvent event) {
+        contents.put(event.content().language(), event.content());
+    }
+
+    @EventSourcingHandler
+    void on(QuestionEvent.QuestionCorrectAnswerUpdatedEvent event) {
         correctAnswer = event.correctAnswer();
+    }
+
+    @EventSourcingHandler
+    void on(QuestionEvent.QuestionImageUpdatedEvent event) {
         imageUrl = event.imageUrl();
     }
 
     @EventSourcingHandler
-    public void on(QuestionEvent.QuestionStatusChangedEvent event) {
-        boolean reset = event.previousStatus() == QuestionStatus.SUSPENDED && event.status() == QuestionStatus.APPROVED
-                || event.previousStatus() == QuestionStatus.ARCHIVED;
-        if (reset) {
-            moderationResetAt = event.changedAt();
-        }
-        status = event.status();
+    void on(QuestionEvent.QuestionApprovedEvent event) {
+        status = QuestionStatus.APPROVED;
     }
 
     @EventSourcingHandler
-    public void on(QuestionEvent.QuestionDifficultyUpdatedEvent event) {
+    void on(QuestionEvent.QuestionRejectedEvent event) {
+        status = QuestionStatus.REJECTED;
+    }
+
+    @EventSourcingHandler
+    void on(QuestionEvent.QuestionResubmittedEvent event) {
+        status = QuestionStatus.PENDING;
+    }
+
+    @EventSourcingHandler
+    void on(QuestionEvent.QuestionSuspendedEvent event) {
+        status = QuestionStatus.SUSPENDED;
+    }
+
+    @EventSourcingHandler
+    void on(QuestionEvent.QuestionReinstatedEvent event) {
+        status = QuestionStatus.APPROVED;
+        moderationResetAt = event.reinstatedAt();
+    }
+
+    @EventSourcingHandler
+    void on(QuestionEvent.QuestionArchivedEvent event) {
+        status = QuestionStatus.ARCHIVED;
+    }
+
+    @EventSourcingHandler
+    void on(QuestionEvent.QuestionRestoredEvent event) {
+        status = QuestionStatus.PENDING;
+        moderationResetAt = event.restoredAt();
+    }
+
+    @EventSourcingHandler
+    void on(QuestionEvent.QuestionDifficultyUpdatedEvent event) {
         difficulty = event.difficulty();
     }
 
     @EventSourcingHandler
-    public void on(QuestionEvent.QuestionDeletedEvent event) {
+    void on(QuestionEvent.QuestionDeletedEvent event) {
         AggregateLifecycle.markDeleted();
     }
 
-    QuestionStatus status() {
-        return status;
+    private boolean reportedBeforeReset(@Nullable Instant reportedAt) {
+        if (reportedAt == null || moderationResetAt == null) {
+            return false;
+        }
+        return !reportedAt.isAfter(moderationResetAt);
     }
 
-    private void changeStatus(QuestionStatus next, String reason, QuestionSuspensionReason suspensionReason,
-                              String note, Requester requester) {
-        AggregateLifecycle.apply(new QuestionEvent.QuestionStatusChangedEvent(questionId, topicId, next, status,
-                reason, suspensionReason, note, requester.userId(), Instant.now()));
-    }
-
-    private static TopicPermissions permissions(TopicTeamRepositoryPort teams, String topicId, Requester requester) {
-        return requester.permissions(requester.staff() ? null : teams.members(topicId).get(requester.userId()));
-    }
-
-    private void requireManager(TopicTeamRepositoryPort teams, Requester requester) {
-        if (!permissions(teams, topicId, requester).canManage()) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId, requester.userId());
+    private void requireManager(Requester requester, @Nullable TopicTeamRole role) {
+        if (!requester.permissions(role).canManage()) {
+            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
         }
     }
 
     /** Gestionnaire, ou membre auteur d'une question en attente ou rejetée. */
-    private void requireEditor(TopicTeamRepositoryPort teams, Requester requester) {
-        TopicPermissions permissions = permissions(teams, topicId, requester);
-        boolean author = permissions.canContribute() && requester.userId().equals(creatorId)
-                && (status == QuestionStatus.PENDING || status == QuestionStatus.REJECTED);
-        if (!permissions.canManage() && !author) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId, requester.userId());
+    private void requireEditor(Requester requester, @Nullable TopicTeamRole role) {
+        TopicPermissions permissions = requester.permissions(role);
+        if (permissions.canManage()) {
+            return;
+        }
+        boolean author = creatorId.equals(requester.playerId());
+        boolean editable = status == QuestionStatus.PENDING || status == QuestionStatus.REJECTED;
+        if (!permissions.canContribute() || !author || !editable) {
+            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
         }
     }
 
     private void requireStaff(Requester requester) {
         if (!requester.staff()) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId, requester.userId());
+            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
         }
     }
 
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
-    }
-
-    private void validateNote(String note) {
+    private void requireNote(@Nullable String note) {
         if (note != null && note.length() > QuestionReportRules.MAX_NOTE_LENGTH) {
-            throw new QuestionProblems.QuestionNoteTooLongProblem(questionId, QuestionReportRules.MAX_NOTE_LENGTH);
+            throw new QuestionProblems.QuestionNoteTooLongProblem(
+                    questionId.value(),
+                    QuestionReportRules.MAX_NOTE_LENGTH);
         }
     }
 
-    private static void validateImageUrl(String questionId, String imageUrl) {
-        if (imageUrl != null && imageUrl.length() > QuestionRules.MAX_IMAGE_URL_LENGTH) {
-            throw new QuestionProblems.QuestionImageUrlTooLongProblem(questionId, QuestionRules.MAX_IMAGE_URL_LENGTH);
+    private static void requireContributor(TopicIdentifier topicId, Requester requester,
+                                           @Nullable TopicTeamRole role) {
+        if (!requester.permissions(role).canContribute()) {
+            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), requester.playerId().value());
         }
     }
 
-    private static void validateContents(String questionId, Map<Language, QuestionContent> contents,
-                                         QuestionChoice correctAnswer) {
+    /** Une URL vide s'efface ({@code null}). */
+    private static @Nullable String requireImageUrl(QuestionIdentifier questionId, @Nullable String imageUrl) {
+        if (imageUrl == null || imageUrl.isBlank()) {
+            return null;
+        }
+        if (imageUrl.length() > QuestionRules.MAX_IMAGE_URL_LENGTH) {
+            throw new QuestionProblems.QuestionImageUrlTooLongProblem(
+                    questionId.value(),
+                    QuestionRules.MAX_IMAGE_URL_LENGTH);
+        }
+        return imageUrl;
+    }
+
+    private static void requireContents(QuestionIdentifier questionId, Map<Language, QuestionContent> contents,
+                                        QuestionChoice correctAnswer) {
         if (contents == null || contents.isEmpty()) {
-            throw new QuestionProblems.QuestionContentsEmptyProblem(questionId);
+            throw new QuestionProblems.QuestionContentsEmptyProblem(questionId.value());
         }
-        contents.forEach((language, content) -> {
-            if (language == null || content == null || content.language() != language) {
-                throw new QuestionProblems.QuestionContentLanguageMismatchProblem(questionId, language,
-                        content == null ? null : content.language());
+        for (Map.Entry<Language, QuestionContent> entry : contents.entrySet()) {
+            requireContent(questionId, entry.getKey(), entry.getValue(), correctAnswer);
+        }
+    }
+
+    /** Texte présent et court, 4 réponses dont la bonne, description de l'image courte. */
+    private static void requireContent(QuestionIdentifier questionId, Language language, QuestionContent content,
+                                       QuestionChoice correctAnswer) {
+        if (language == null || content == null || content.language() != language) {
+            Language contentLanguage = null;
+            if (content != null) {
+                contentLanguage = content.language();
             }
-            if (content.text() == null || content.text().isBlank()) {
-                throw new QuestionProblems.QuestionTextEmptyProblem(questionId);
-            }
-            if (content.text().length() > QuestionRules.MAX_TEXT_LENGTH) {
-                throw new QuestionProblems.QuestionTextTooLongProblem(questionId, QuestionRules.MAX_TEXT_LENGTH);
-            }
-            if (content.imageAlt() != null && content.imageAlt().length() > QuestionRules.MAX_IMAGE_ALT_LENGTH) {
-                throw new QuestionProblems.QuestionImageAltTooLongProblem(questionId,
-                        QuestionRules.MAX_IMAGE_ALT_LENGTH);
-            }
-            if (content.answers() == null || content.answers().size() != 4) {
-                throw new QuestionProblems.QuestionAnswersInvalidProblem(questionId);
-            }
-            if (correctAnswer == null || !content.answers().containsKey(correctAnswer)) {
-                throw new QuestionProblems.QuestionCorrectAnswerMissingProblem(questionId);
-            }
-        });
+            throw new QuestionProblems.QuestionContentLanguageMismatchProblem(
+                    questionId.value(),
+                    language,
+                    contentLanguage);
+        }
+        if (content.text() == null || content.text().isBlank()) {
+            throw new QuestionProblems.QuestionTextEmptyProblem(questionId.value());
+        }
+        if (content.text().length() > QuestionRules.MAX_TEXT_LENGTH) {
+            throw new QuestionProblems.QuestionTextTooLongProblem(questionId.value(), QuestionRules.MAX_TEXT_LENGTH);
+        }
+        if (content.imageAlt() != null && content.imageAlt().length() > QuestionRules.MAX_IMAGE_ALT_LENGTH) {
+            throw new QuestionProblems.QuestionImageAltTooLongProblem(
+                    questionId.value(),
+                    QuestionRules.MAX_IMAGE_ALT_LENGTH);
+        }
+        if (content.answers().size() != QuestionChoice.values().length) {
+            throw new QuestionProblems.QuestionAnswersInvalidProblem(questionId.value());
+        }
+        if (correctAnswer == null || !content.answers().containsKey(correctAnswer)) {
+            throw new QuestionProblems.QuestionCorrectAnswerMissingProblem(questionId.value());
+        }
     }
 }

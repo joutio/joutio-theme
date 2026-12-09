@@ -1,22 +1,17 @@
 package com.joutio.theme.domain.port.out;
 
-import com.joutio.theme.domain.model.ImageReferenceCount;
+import com.joutio.theme.domain.query.ImageReferenceCount;
 
 import java.util.List;
+import org.jmolecules.architecture.hexagonal.SecondaryPort;
 
 /**
- * Port sortant — comptage des références d'images dans le read model theme
- * (couverture/bannière de sujet, illustration de question), pour la console
- * d'administration des médias du BFF.
+ * Utilisations des URL d'images dans les read models de theme (vignette, bannière, pictogramme de sujet,
+ * illustration de question), pour la console des médias.
  */
+@SecondaryPort
 public interface ImageReferenceRepositoryPort {
 
-    /**
-     * Compte, pour chaque URL demandée, le nombre de références existantes
-     * (tous statuts confondus). Les URLs absentes du read model ne sont pas retournées.
-     *
-     * @param imageUrls URLs recherchées (liste vide = aucun résultat)
-     * @return un compteur par URL trouvée
-     */
+    /** Un compteur par URL trouvée ; une URL inconnue n'est pas rendue. */
     List<ImageReferenceCount> countByImageUrls(List<String> imageUrls);
 }

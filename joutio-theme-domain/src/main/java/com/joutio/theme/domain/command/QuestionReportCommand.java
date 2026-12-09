@@ -1,50 +1,64 @@
 package com.joutio.theme.domain.command;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.identifier.GameIdentifier;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionReportReason;
-import com.joutio.theme.domain.model.QuestionReportResolution;
 import com.joutio.theme.domain.model.QuestionReportSnapshot;
 import com.joutio.theme.domain.model.Requester;
 import org.axonframework.modelling.command.TargetAggregateIdentifier;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.Set;
 
-public interface QuestionReportCommand {
+/** Commandes du fil des signalements d'une question ({@code QuestionReportThreadAggregate}). */
+public sealed interface QuestionReportCommand {
 
-    String threadId();
+    QuestionReportThreadIdentifier threadId();
 
     /**
-     * Dépose un signalement sur le fil de la question ({@link
-     * com.joutio.theme.domain.model.QuestionReportRules#threadId}). Le handler est idempotent : si le joueur a déjà un
-     * signalement ouvert sur la question, aucun événement n'est émis et l'identifiant existant est retourné.
+     * Dépose un signalement sur le fil de la question. Idempotente : si le joueur a déjà un signalement ouvert sur la
+     * question, aucun fait n'est émis et l'identifiant existant est rendu.
+     *
+     * @param topicCreatorId créateur du sujet, figé pour que notification le prévienne sans lecture
      */
     record ReportQuestionCommand(
-            @TargetAggregateIdentifier String threadId,
-            String questionId,
-            String topicId,
-            String topicCreatorId,
-            String reporterId,
-            String gameId,
+            @TargetAggregateIdentifier QuestionReportThreadIdentifier threadId,
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            PlayerIdentifier topicCreatorId,
+            PlayerIdentifier reporterId,
+            @Nullable GameIdentifier gameId,
             Set<QuestionReportReason> reasons,
-            String comment,
+            @Nullable String comment,
             Language language,
             QuestionReportSnapshot snapshot,
-            Instant reportedAt
-    ) implements QuestionReportCommand {
+            Instant reportedAt) implements QuestionReportCommand {
     }
 
     /**
-     * Clôture un signalement (résolu ou ignoré) : gestionnaire du sujet, ou administrateur de Joutio. Idempotent sur un
-     * signalement déjà clos.
+     * Clôt un signalement, la question corrigée (gestionnaire du sujet, ou administrateur de Joutio). Sans effet sur
+     * un signalement déjà clos. Traitée par {@code QuestionCommandHandler}, qui lit le rôle du demandeur.
      */
     record ResolveQuestionReportCommand(
-            @TargetAggregateIdentifier String threadId,
-            String reportId,
-            QuestionReportResolution resolution,
+            @TargetAggregateIdentifier QuestionReportThreadIdentifier threadId,
+            QuestionReportIdentifier reportId,
             Requester requester,
-            String note,
-            Instant reviewedAt
-    ) implements QuestionReportCommand {
+            @Nullable String note,
+            Instant resolvedAt) implements QuestionReportCommand {
+    }
+
+    /** Clôt un signalement sans modifier la question ; mêmes droits que {@link ResolveQuestionReportCommand}. */
+    record DismissQuestionReportCommand(
+            @TargetAggregateIdentifier QuestionReportThreadIdentifier threadId,
+            QuestionReportIdentifier reportId,
+            Requester requester,
+            @Nullable String note,
+            Instant dismissedAt) implements QuestionReportCommand {
     }
 }

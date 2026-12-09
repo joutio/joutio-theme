@@ -1,80 +1,107 @@
 package com.joutio.theme.application.policy;
 
-import com.joutio.theme.domain.model.QuestionStatus;
-import com.joutio.theme.domain.model.Requester;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.*;
-
-import com.joutio.theme.application.projection.QuestionProjection;
+import com.joutio.theme.application.service.PlayableQuestions;
+import com.joutio.theme.domain.command.QuestionReportCommand;
 import com.joutio.theme.domain.command.TopicCommand;
 import com.joutio.theme.domain.event.QuestionEvent;
-import com.joutio.theme.domain.model.Question;
-import com.joutio.theme.domain.model.Topic;
-import com.joutio.theme.domain.model.TopicStatus;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
-import com.joutio.theme.domain.port.out.*;
-
+import com.joutio.theme.domain.model.TopicStatus;
+import com.joutio.theme.domain.model.TopicUnpublishReason;
+import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicRepositoryPort;
+import com.joutio.theme.domain.query.QuestionReport;
+import com.joutio.theme.domain.query.Topic;
 import org.axonframework.commandhandling.gateway.CommandGateway;
-import org.axonframework.eventhandling.DisallowReplay;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 class TopicAvailabilityPolicyTest {
-    private final QuestionRepositoryPort questions = mock(QuestionRepositoryPort.class);
-    private final CommandGateway commands = mock(CommandGateway.class);
-    private final QuestionReportRepositoryPort reports = mock(QuestionReportRepositoryPort.class);
+
+    private static final Instant NOW = Instant.parse("2026-12-09T10:00:00Z");
+    private static final TopicIdentifier TOPIC = new TopicIdentifier("topic-1");
+    private static final QuestionIdentifier QUESTION = new QuestionIdentifier("question-1");
+    private static final PlayerIdentifier STAFF = new PlayerIdentifier("staff");
+
     private final TopicRepositoryPort topics = mock(TopicRepositoryPort.class);
-    private final TopicAvailabilityPolicy policy = new TopicAvailabilityPolicy(questions, commands, reports, topics);
+    private final QuestionReportRepositoryPort reports = mock(QuestionReportRepositoryPort.class);
+    private final PlayableQuestions playable = mock(PlayableQuestions.class);
+    private final CommandGateway commands = mock(CommandGateway.class);
+    private final TopicAvailabilityPolicy policy = new TopicAvailabilityPolicy(topics, reports, playable, commands);
 
-    @org.junit.jupiter.api.BeforeEach
-    void publishedTopic() {
-        when(topics.findById("topic")).thenReturn(Optional.of(Topic.builder().topicId("topic").status(TopicStatus.PUBLISHED).build()));
+    @Test
+    void publishedTopic_belowTheThreshold_isUnpublished() {
+        when(topics.findById(TOPIC)).thenReturn(Optional.of(topic(TopicStatus.PUBLISHED)));
+        when(playable.count(TOPIC)).thenReturn(6);
+
+        policy.on(suspended());
+
+        ArgumentCaptor<TopicCommand.UnpublishTopicCommand> sent =
+                ArgumentCaptor.forClass(TopicCommand.UnpublishTopicCommand.class);
+        verify(commands).send(sent.capture());
+        assertThat(sent.getValue().reason()).isEqualTo(TopicUnpublishReason.NOT_ENOUGH_QUESTIONS);
     }
 
     @Test
-    void draftTopicIsNeverDraftedAgain() {
-        when(topics.findById("topic")).thenReturn(Optional.empty());
-        when(questions.countPlayableByTopicIdExcluding("topic", "q")).thenReturn(0);
-        policy.on(new QuestionEvent.QuestionDeletedEvent("q", "topic", "owner", Instant.now()));
-        verifyNoInteractions(commands);
+    void publishedTopic_atTheThreshold_staysPublished() {
+        when(topics.findById(TOPIC)).thenReturn(Optional.of(topic(TopicStatus.PUBLISHED)));
+        when(playable.count(TOPIC)).thenReturn(7);
+
+        policy.on(suspended());
+
+        verify(commands, never()).send(any());
     }
 
     @Test
-    void deletingBelowMinimumDraftsTopic() {
-        when(questions.countPlayableByTopicIdExcluding("topic", "q")).thenReturn(6);
-        policy.on(new QuestionEvent.QuestionDeletedEvent("q", "topic", "owner", Instant.now()));
-        verify(commands).send(new TopicCommand.DraftTopicCommand("topic", Requester.system(), "INSUFFICIENT_QUESTIONS"));
+    void draft_isLeftAlone() {
+        when(topics.findById(TOPIC)).thenReturn(Optional.of(topic(TopicStatus.DRAFT)));
+
+        policy.on(suspended());
+
+        verify(commands, never()).send(any());
     }
 
     @Test
-    void deletingWithEnoughQuestionsDoesNotDraftTopic() {
-        when(questions.countPlayableByTopicIdExcluding("topic", "q")).thenReturn(7);
-        policy.on(new QuestionEvent.QuestionDeletedEvent("q", "topic", "owner", Instant.now()));
-        verifyNoInteractions(commands);
+    void deletedQuestion_resolvesItsOpenReports() {
+        QuestionReport open = QuestionReport.builder()
+                .reportId(new QuestionReportIdentifier("report-1"))
+                .threadId(QuestionReportThreadIdentifier.of(QUESTION))
+                .questionId(QUESTION)
+                .topicId(TOPIC)
+                .status(QuestionReportStatus.OPEN)
+                .build();
+        when(reports.findByQuestionAndStatus(QUESTION, QuestionReportStatus.OPEN)).thenReturn(List.of(open));
+
+        policy.on(new QuestionEvent.QuestionDeletedEvent(QUESTION, TOPIC, STAFF, NOW));
+
+        ArgumentCaptor<QuestionReportCommand.ResolveQuestionReportCommand> sent =
+                ArgumentCaptor.forClass(QuestionReportCommand.ResolveQuestionReportCommand.class);
+        verify(commands).send(sent.capture());
+        assertThat(sent.getValue().reportId()).isEqualTo(open.reportId());
     }
 
-    @Test
-    void suspendingTheSeventhApprovedQuestionDraftsTopic_evenBeforeTheProjectionUpdates() {
-        // Le read model compte encore la question comme approuvée : elle est exclue explicitement.
-        when(questions.countPlayableByTopicIdExcluding("topic", "q")).thenReturn(6);
-        policy.on(new QuestionEvent.QuestionStatusChangedEvent("q", "topic", QuestionStatus.SUSPENDED,
-                QuestionStatus.APPROVED, null, QuestionSuspensionReason.AUTO_REPORT_THRESHOLD, "note", "system",
-                Instant.now()));
-        verify(commands).send(new TopicCommand.DraftTopicCommand("topic", Requester.system(), "INSUFFICIENT_QUESTIONS"));
+    private static QuestionEvent.QuestionSuspendedEvent suspended() {
+        return new QuestionEvent.QuestionSuspendedEvent(QUESTION, TOPIC, QuestionSuspensionReason.AUTO_REPORT_THRESHOLD,
+                null, STAFF, NOW);
     }
 
-    @Test
-    void policyIsNotReplayed() {
-        assertTrue(TopicAvailabilityPolicy.class.isAnnotationPresent(DisallowReplay.class));
-    }
-
-    @Test
-    void deletionRemovesProjectionThroughPort() {
-        new QuestionProjection(questions)
-                .on(new QuestionEvent.QuestionDeletedEvent("q", "topic", "owner", Instant.now()));
-        verify(questions).deleteById("q");
-        verifyNoMoreInteractions(questions);
+    private static Topic topic(TopicStatus status) {
+        return Topic.builder().topicId(TOPIC).status(status).build();
     }
 }

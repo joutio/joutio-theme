@@ -3,7 +3,6 @@ package com.joutio.theme.domain.model;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -15,11 +14,6 @@ public interface QuestionReportRules {
 
     int MAX_COMMENT_LENGTH = 500;
     int MAX_NOTE_LENGTH = 500;
-
-    /** Identifiant du fil des signalements d'une question : sérialise ses signalements, de tous les joueurs. */
-    static String threadId(String questionId) {
-        return "reports:" + Objects.requireNonNull(questionId, "questionId");
-    }
 
     /** Violation constatée du signalement ; l'appelant lève le problème de son contexte. */
     static Optional<String> reportViolation(Set<QuestionReportReason> reasons, String comment) {

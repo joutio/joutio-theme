@@ -1,142 +1,141 @@
 package com.joutio.theme.application.handler.query;
 
-import com.joutio.theme.domain.exception.TopicProblems;
-import com.joutio.theme.domain.model.ImageReferenceCount;
-import com.joutio.theme.domain.model.Topic;
-import com.joutio.theme.domain.model.TopicCardResponse;
-import com.joutio.theme.domain.model.TopicCardsPage;
-import com.joutio.theme.domain.model.TopicFacetCount;
-import com.joutio.theme.domain.model.TopicFollow;
-import com.joutio.theme.domain.model.TopicModeration;
-import com.joutio.theme.domain.model.TopicPage;
-import com.joutio.theme.domain.model.TopicPopularity;
-import com.joutio.theme.domain.model.TopicSort;
+import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.TopicCategory;
+import com.joutio.theme.domain.model.TopicRules;
 import com.joutio.theme.domain.port.out.ImageReferenceRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicFollowRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicCardRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicModerationRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicPlayedGameRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicPopularityRepositoryPort;
 import com.joutio.theme.domain.port.out.TopicRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicTeamRepositoryPort;
+import com.joutio.theme.domain.query.ImageReferenceCount;
+import com.joutio.theme.domain.query.StaffTopicOption;
+import com.joutio.theme.domain.query.Topic;
+import com.joutio.theme.domain.query.TopicCard;
+import com.joutio.theme.domain.query.TopicFacetCount;
+import com.joutio.theme.domain.query.TopicModeration;
+import com.joutio.theme.domain.query.TopicPopularity;
 import com.joutio.theme.domain.query.TopicQuery;
-import com.joutio.theme.domain.util.SearchText;
 import org.axonframework.queryhandling.QueryHandler;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
-/** Les sujets, leur popularité, leur modération, leur équipe et leurs suivis : chaque record tel qu'il est stocké. */
+/** Les sujets, leurs cartes, leur popularité et leur modération : chaque record tel qu'il est stocké. */
 @Component
 public class TopicQueryHandler {
 
-    /** Au-delà, la liste des sujets suivis s'arrête aux plus récents. */
-    static final int MAX_FOLLOWED_TOPICS = 1_000;
-
-    private final TopicRepositoryPort topicRepositoryPort;
+    private final TopicRepositoryPort topics;
+    private final TopicCardRepositoryPort cards;
     private final TopicPopularityRepositoryPort popularities;
     private final TopicModerationRepositoryPort moderations;
-    private final TopicTeamRepositoryPort teams;
-    private final TopicFollowRepositoryPort follows;
-    private final ImageReferenceRepositoryPort imageReferenceRepositoryPort;
+    private final TopicPlayedGameRepositoryPort games;
+    private final ImageReferenceRepositoryPort images;
 
-    public TopicQueryHandler(TopicRepositoryPort topicRepositoryPort, TopicPopularityRepositoryPort popularities,
-                             TopicModerationRepositoryPort moderations, TopicTeamRepositoryPort teams,
-                             TopicFollowRepositoryPort follows,
-                             ImageReferenceRepositoryPort imageReferenceRepositoryPort) {
-        this.topicRepositoryPort = topicRepositoryPort;
+    public TopicQueryHandler(TopicRepositoryPort topics,
+                             TopicCardRepositoryPort cards,
+                             TopicPopularityRepositoryPort popularities,
+                             TopicModerationRepositoryPort moderations,
+                             TopicPlayedGameRepositoryPort games,
+                             ImageReferenceRepositoryPort images) {
+        this.topics = topics;
+        this.cards = cards;
         this.popularities = popularities;
         this.moderations = moderations;
-        this.teams = teams;
-        this.follows = follows;
-        this.imageReferenceRepositoryPort = imageReferenceRepositoryPort;
+        this.games = games;
+        this.images = images;
     }
 
     @QueryHandler
     public @Nullable Topic handle(TopicQuery.GetTopicQuery query) {
-        return topicRepositoryPort.findById(query.topicId()).orElse(null);
-    }
-
-    @QueryHandler
-    public Topic handle(TopicQuery.GetTopicByIdQuery query) {
-        return topicRepositoryPort.findById(query.topicId())
-                .orElseThrow(() -> new TopicProblems.TopicNotFoundProblem(query.topicId()));
+        return topics.findById(query.topicId()).orElse(null);
     }
 
     @QueryHandler
     public @Nullable TopicPopularity handle(TopicQuery.GetTopicPopularityQuery query) {
-        return popularities.findById(query.topicId()).orElse(null);
+        return popularities.find(query.topicId()).orElse(null);
     }
 
     @QueryHandler
     public @Nullable TopicModeration handle(TopicQuery.GetTopicModerationQuery query) {
-        return moderations.findById(query.topicId()).orElse(null);
+        return moderations.find(query.topicId()).orElse(null);
     }
 
     @QueryHandler
     public List<Topic> handle(TopicQuery.GetTopicsByMemberQuery query) {
-        return topicRepositoryPort.findByMember(query.userId());
+        return topics.findByMember(query.playerId());
     }
 
     @QueryHandler
-    public List<TopicFollow> handle(TopicQuery.GetFollowedTopicsQuery query) {
-        return follows.findFollowedBy(query.userId(), MAX_FOLLOWED_TOPICS);
+    public SearchResponse<Topic> handle(TopicQuery.SearchTopicsQuery query) {
+        return topics.search(query.request());
     }
 
     @QueryHandler
-    public @Nullable TopicFollow handle(TopicQuery.GetTopicFollowQuery query) {
-        int separator = query.followId().indexOf(':');
-        if (separator < 0) {
-            return null;
-        }
-        return follows.findById(query.followId().substring(separator + 1), query.followId().substring(0, separator))
-                .orElse(null);
+    public SearchResponse<TopicCard> handle(TopicQuery.SearchTopicCardsQuery query) {
+        return cards.search(query.request());
     }
 
     @QueryHandler
-    public List<TopicFacetCount> handle(TopicQuery.TopicFacetsQuery query) {
-        String normalizedName = normalize(query.nameQuery());
-        return topicRepositoryPort.countByCategory(normalizedName, query.followedBy());
+    public List<TopicFacetCount> handle(TopicQuery.GetTopicFacetsQuery query) {
+        return cards.countByCategory(query.request());
     }
 
+    /**
+     * « En ce moment » : les sujets publiés les plus joués sur {@link TopicRules#TRENDING_WINDOW}, puis les plus
+     * joués depuis toujours, puis par nom.
+     */
     @QueryHandler
-    public TopicCardsPage handle(TopicQuery.GetTopicCardsPageQuery query) {
-        return TopicCardsPage.of(topicRepositoryPort.findPage(
-                normalize(query.nameQuery()),
-                query.category(),
-                query.followedBy(),
-                query.sort() == null ? TopicSort.POPULAR : query.sort(),
-                Instant.now(),
-                query.page(),
-                query.size()));
+    public List<TopicCard> handle(TopicQuery.GetTrendingTopicCardsQuery query) {
+        Map<TopicIdentifier, Long> recent = games.countPlayedSince(Instant.now().minus(TopicRules.TRENDING_WINDOW));
+        Comparator<TopicCard> byRecentGames = Comparator.comparing(
+                card -> recent.getOrDefault(card.topicId(), 0L),
+                Comparator.reverseOrder());
+        Comparator<TopicCard> trending = byRecentGames
+                .thenComparing(TopicCard::games, Comparator.reverseOrder())
+                .thenComparing(card -> card.names().getOrDefault(Language.FR, ""));
+        List<TopicCard> published = new ArrayList<>(cards.findPublished());
+        published.sort(trending);
+        return published.subList(0, Math.min(query.limit(), published.size()));
     }
 
     /** Univers après univers, dans l'ordre demandé ; un univers déjà vu n'est lu qu'une fois. */
     @QueryHandler
-    public List<TopicCardResponse> handle(TopicQuery.GetRecommendedTopicsQuery query) {
-        List<String> excluded = query.excludedTopicIds() == null ? List.of() : query.excludedTopicIds();
-        List<Topic> topics = query.categories().stream()
-                .distinct()
-                .flatMap(category -> topicRepositoryPort.findMostFollowed(category, excluded, query.perCategory())
-                        .stream())
-                .toList();
-        Map<String, TopicPopularity> popularity = popularities.findAllById(topics.stream().map(Topic::topicId)
-                .toList());
-        return topics.stream().map(topic -> TopicCardResponse.of(topic, popularity.get(topic.topicId()))).toList();
+    public List<TopicCard> handle(TopicQuery.GetRecommendedTopicsQuery query) {
+        List<TopicCard> recommended = new ArrayList<>();
+        for (TopicCategory category : new LinkedHashSet<>(query.categories())) {
+            recommended.addAll(cards.findMostFollowed(category, query.excludedTopicIds(), query.perCategory()));
+        }
+        return recommended;
     }
 
     @QueryHandler
-    public TopicPage handle(TopicQuery.GetTopicsByCreatorQuery query) {
-        return topicRepositoryPort.findByCreatorId(query.creatorId(), query.page(), query.size());
+    public List<StaffTopicOption> handle(TopicQuery.GetStaffTopicOptionsQuery query) {
+        List<Topic> all = topics.findAll();
+        List<TopicIdentifier> topicIds = new ArrayList<>();
+        for (Topic topic : all) {
+            topicIds.add(topic.topicId());
+        }
+        Map<TopicIdentifier, TopicPopularity> popularity = popularities.findAll(topicIds);
+        List<StaffTopicOption> options = new ArrayList<>();
+        for (Topic topic : all) {
+            TopicPopularity counts = popularity.getOrDefault(topic.topicId(), TopicPopularity.empty(topic.topicId()));
+            options.add(StaffTopicOption.of(topic, counts));
+        }
+        return options;
     }
 
     @QueryHandler
     public List<ImageReferenceCount> handle(TopicQuery.CountImageReferencesQuery query) {
-        return imageReferenceRepositoryPort.countByImageUrls(query.imageUrls());
-    }
-
-    private static @Nullable String normalize(@Nullable String nameQuery) {
-        return nameQuery == null || nameQuery.isBlank() ? null : SearchText.normalize(nameQuery);
+        return images.countByImageUrls(query.imageUrls());
     }
 }

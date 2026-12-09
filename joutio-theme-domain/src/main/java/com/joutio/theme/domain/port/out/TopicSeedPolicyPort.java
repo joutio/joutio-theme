@@ -1,8 +1,13 @@
 package com.joutio.theme.domain.port.out;
 
-/** Manual editorial decisions must survive automatic seed completion. */
-public interface TopicSeedPolicyPort {
-    boolean isLocked(String topicId);
+import com.joutio.theme.domain.identifier.TopicIdentifier;
+import org.jmolecules.architecture.hexagonal.SecondaryPort;
 
-    void lock(String topicId);
+/** Verrou du seed : une décision éditoriale sur un sujet arrête sa complétion automatique. */
+@SecondaryPort
+public interface TopicSeedPolicyPort {
+
+    boolean isLocked(TopicIdentifier topicId);
+
+    void lock(TopicIdentifier topicId);
 }

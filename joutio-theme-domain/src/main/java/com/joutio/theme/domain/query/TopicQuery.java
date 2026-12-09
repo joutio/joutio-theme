@@ -1,85 +1,70 @@
 package com.joutio.theme.domain.query;
 
+import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.TopicCategory;
-import com.joutio.theme.domain.model.TopicSort;
 
 import java.util.List;
 
-public interface TopicQuery {
+/** Les lectures des sujets. */
+public sealed interface TopicQuery {
 
+    /** Le sujet ({@link Topic}), {@code null} s'il n'existe pas ; puis ses faits. */
+    record GetTopicQuery(TopicIdentifier topicId) implements TopicQuery {
+    }
 
-    /**
-     * Facettes du catalogue : compteurs par catégorie pour les filtres courants. {@code nameQuery} est le texte brut
-     * (normalisé par le handler) ; {@code followedBy} restreint aux sujets suivis par ce joueur ({@code null} = tous).
-     */
-    record TopicFacetsQuery(String nameQuery, String followedBy) implements TopicQuery {}
+    /** La popularité du sujet ({@link TopicPopularity}), à zéro tant que rien n'est compté ; puis ses événements. */
+    record GetTopicPopularityQuery(TopicIdentifier topicId) implements TopicQuery {
+    }
 
-    /**
-     * Page du catalogue publié en cartes ({@link com.joutio.theme.domain.model.TopicCardsPage}). {@code nameQuery} est
-     * le texte brut (normalisé par le handler) ; {@code category}, {@code followedBy} (sujets suivis par ce joueur) et
-     * le tri sont optionnels ({@code null} = pas de filtre / tri par défaut).
-     */
-    record GetTopicCardsPageQuery(
-            String nameQuery, TopicCategory category, String followedBy, TopicSort sort, int page, int size)
-            implements TopicQuery {}
+    /** Ce qui attend l'équipe du sujet ({@link TopicModeration}), à zéro tant que rien n'est compté. */
+    record GetTopicModerationQuery(TopicIdentifier topicId) implements TopicQuery {
+    }
 
-    /** Les suivis en cours du joueur ({@code List<TopicFollow>}), les plus récents d'abord, lus une fois. */
-    record GetFollowedTopicsQuery(String userId) implements TopicQuery {}
+    /** Les sujets dont le joueur est membre ({@code List<Topic>}), du plus récemment modifié, lus une fois. */
+    record GetTopicsByMemberQuery(PlayerIdentifier playerId) implements TopicQuery {
+    }
 
     /**
-     * Le suivi d'un sujet par un joueur ({@link com.joutio.theme.domain.model.TopicFollow}), clé {@code joueur:sujet},
-     * {@code null} s'il ne l'a jamais suivi ; puis ses événements.
+     * Les sujets, tous statuts ({@code SearchResponse<Topic>}). Filtres : {@code creatorId}, {@code status},
+     * {@code category} ; tris : {@code updatedAt} (défaut, décroissant), {@code createdAt}.
      */
-    record GetTopicFollowQuery(String followId) implements TopicQuery {}
+    record SearchTopicsQuery(SearchRequest request) implements TopicQuery {
+    }
 
     /**
-     * Sujets recommandés pour des centres d'intérêt, en cartes : pour chaque univers, dans l'ordre donné, ses
-     * {@code perCategory} sujets publiés les plus suivis hors {@code excludedTopicIds} (sujets suivis du joueur). Un
-     * univers sans assez de sujets n'est pas complété par un autre.
+     * Le catalogue publié en cartes ({@code SearchResponse<TopicCard>}). Filtres : {@code name} (texte cherché dans
+     * les noms, sans accents ni casse), {@code category}, {@code topicId} (les sujets suivis, préparés par l'appelant) ;
+     * tris : {@code followers} (défaut), {@code games}, {@code freshAt}, {@code name}.
      */
-    record GetRecommendedTopicsQuery(List<TopicCategory> categories, List<String> excludedTopicIds, int perCategory)
-            implements TopicQuery {}
+    record SearchTopicCardsQuery(SearchRequest request) implements TopicQuery {
+    }
 
-
+    /** Sujets publiés par univers ({@code List<TopicFacetCount>}), avec les filtres du catalogue. */
+    record GetTopicFacetsQuery(SearchRequest request) implements TopicQuery {
+    }
 
     /**
-     * Page des thèmes créés par un utilisateur (tous statuts), du plus récemment modifié au plus ancien : le décompte
-     * des sujets publiés d'un créateur, pour ses limites.
+     * Les sujets « En ce moment » ({@code List<TopicCard>}) : parties créées sur 24 h, puis toutes les parties, puis
+     * le nom.
      */
-    record GetTopicsByCreatorQuery(String creatorId, int page, int size) implements TopicQuery {}
+    record GetTrendingTopicCardsQuery(int limit) implements TopicQuery {
+    }
 
     /**
-     * Tous les sujets (brouillons et archivés compris), triés par nom — options de la console :
-     * {@code List<AdminTopicOptionResponse>}.
+     * Sujets recommandés pour des centres d'intérêt ({@code List<TopicCard>}) : pour chaque univers, dans l'ordre
+     * donné, ses {@code perCategory} sujets publiés les plus suivis hors {@code excludedTopicIds}.
      */
-    record GetAdminTopicOptionsQuery() implements TopicQuery {}
+    record GetRecommendedTopicsQuery(List<TopicCategory> categories, List<TopicIdentifier> excludedTopicIds,
+                                     int perCategory) implements TopicQuery {
+    }
 
-    /**
-     * Comptage, pour chaque URL demandée, des références dans le read model theme : couverture et
-     * bannière de sujet, illustration de question (tous statuts confondus). Réservée aux surfaces
-     * d'administration (console média du BFF).
-     */
-    record CountImageReferencesQuery(List<String> imageUrls) implements TopicQuery {}
+    /** Tous les sujets, triés par nom : options de la console ({@code List<StaffTopicOption>}). */
+    record GetStaffTopicOptionsQuery() implements TopicQuery {
+    }
 
-
-    /** Query pour récupérer un thème par son ID */
-    record GetTopicByIdQuery(String topicId) {}
-
-    /** Le sujet ({@link com.joutio.theme.domain.model.Topic}), {@code null} s'il n'existe pas ; puis ses événements. */
-    record GetTopicQuery(String topicId) implements TopicQuery {}
-
-    /**
-     * La popularité du sujet ({@link com.joutio.theme.domain.model.TopicPopularity}), {@code null} tant que rien n'est
-     * compté ; puis ses événements.
-     */
-    record GetTopicPopularityQuery(String topicId) implements TopicQuery {}
-
-    /**
-     * Ce qui attend l'équipe du sujet ({@link com.joutio.theme.domain.model.TopicModeration}), {@code null} tant que
-     * rien n'est compté ; puis ses événements.
-     */
-    record GetTopicModerationQuery(String topicId) implements TopicQuery {}
-
-    /** Les sujets dont le joueur est membre ({@code List<Topic>}), lus une fois. */
-    record GetTopicsByMemberQuery(String userId) implements TopicQuery {}
+    /** Utilisations de chaque URL d'image demandée ({@code List<ImageReferenceCount>}) : console des médias. */
+    record CountImageReferencesQuery(List<String> imageUrls) implements TopicQuery {
+    }
 }

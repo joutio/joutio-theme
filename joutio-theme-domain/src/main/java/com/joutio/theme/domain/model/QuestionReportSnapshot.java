@@ -5,6 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.query.Question;
+import org.jmolecules.ddd.types.ValueObject;
 
 /**
  * Contenu de la question tel que le joueur l'a vu au moment du signalement.
@@ -21,7 +23,7 @@ public record QuestionReportSnapshot(
         String correctAnswer,
         String language,
         QuestionReportSnapshotSource source
-) {
+) implements ValueObject {
 
     public QuestionReportSnapshot {
         answers = answers == null ? Map.of() : Map.copyOf(answers);
@@ -39,7 +41,11 @@ public record QuestionReportSnapshot(
                     entry.getValue().text(),
                     toAnswerMap(entry.getValue().answers())));
         }
-        QuestionContent content = question.content(language == null ? Language.FR : language);
+        Language shown = language == null ? Language.FR : language;
+        QuestionContent content = question.contents().get(shown);
+        if (content == null) {
+            content = question.contents().getOrDefault(Language.FR, question.contents().values().iterator().next());
+        }
         return new QuestionReportSnapshot(
                 content.text(),
                 question.imageUrl(),

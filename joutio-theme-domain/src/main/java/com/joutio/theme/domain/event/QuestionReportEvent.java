@@ -1,44 +1,65 @@
 package com.joutio.theme.domain.event;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.identifier.GameIdentifier;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionReportReason;
 import com.joutio.theme.domain.model.QuestionReportSnapshot;
-import com.joutio.theme.domain.model.QuestionReportStatus;
+import org.jmolecules.event.types.DomainEvent;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.Set;
 
-public sealed interface QuestionReportEvent {
+/** Les faits du fil des signalements d'une question ({@code QuestionReportThreadAggregate}). */
+public sealed interface QuestionReportEvent extends DomainEvent {
 
-    String threadId();
+    QuestionReportThreadIdentifier threadId();
+
+    QuestionReportIdentifier reportId();
+
+    QuestionIdentifier questionId();
+
+    TopicIdentifier topicId();
 
     record QuestionReportedEvent(
-            String threadId,
-            String reportId,
-            String questionId,
-            String topicId,
-            String topicCreatorId,
-            String reporterId,
-            String gameId,
+            QuestionReportThreadIdentifier threadId,
+            QuestionReportIdentifier reportId,
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            PlayerIdentifier topicCreatorId,
+            PlayerIdentifier reporterId,
+            @Nullable GameIdentifier gameId,
             Set<QuestionReportReason> reasons,
-            String comment,
+            @Nullable String comment,
             Language language,
             QuestionReportSnapshot snapshot,
-            Instant reportedAt
-    ) implements QuestionReportEvent {
+            Instant reportedAt) implements QuestionReportEvent {
     }
 
-    /** @param openReports signalements encore ouverts sur la question après celui-ci */
-    record QuestionReportReviewedEvent(
-            String threadId,
-            String reportId,
-            String questionId,
-            String topicId,
-            QuestionReportStatus status,
-            String reviewerId,
-            String note,
-            Instant reviewedAt,
-            int openReports
-    ) implements QuestionReportEvent {
+    /** Signalement clos, la question corrigée : il ne compte plus pour la suspension automatique. */
+    record QuestionReportResolvedEvent(
+            QuestionReportThreadIdentifier threadId,
+            QuestionReportIdentifier reportId,
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            @Nullable String note,
+            PlayerIdentifier resolvedBy,
+            Instant resolvedAt) implements QuestionReportEvent {
+    }
+
+    /** Signalement clos sans modification : il compte toujours pour la suspension automatique. */
+    record QuestionReportDismissedEvent(
+            QuestionReportThreadIdentifier threadId,
+            QuestionReportIdentifier reportId,
+            QuestionIdentifier questionId,
+            TopicIdentifier topicId,
+            @Nullable String note,
+            PlayerIdentifier dismissedBy,
+            Instant dismissedAt) implements QuestionReportEvent {
     }
 }

@@ -1,59 +1,158 @@
 package com.joutio.theme.domain.event;
 
-import com.joutio.theme.domain.model.TopicDetails;
-import com.joutio.theme.domain.model.TopicStatus;
+import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.TopicCategory;
 import com.joutio.theme.domain.model.TopicTeamRole;
+import com.joutio.theme.domain.model.TopicUnpublishReason;
+import org.jmolecules.event.types.DomainEvent;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
+import java.util.Map;
 
-public sealed interface TopicEvent {
-    String topicId();
+/** Les faits d'un sujet ({@code TopicAggregate}) : un fait par champ modifié, seulement si la valeur change. */
+public sealed interface TopicEvent extends DomainEvent {
 
-    /** Brouillon créé. */
-    record TopicCreatedEvent(String topicId, String creatorId, TopicDetails details, Instant createdAt)
-            implements TopicEvent {}
+    TopicIdentifier topicId();
 
-    /** Nom, descriptions, univers, visuels, titres ou badge modifiés : {@code details} dans leur nouvel état. */
-    record TopicEditedEvent(String topicId, TopicDetails details, String requestedBy, Instant editedAt)
-            implements TopicEvent {}
+    /** Brouillon créé ; son créateur est le premier membre de l'équipe. */
+    record TopicCreatedEvent(
+            TopicIdentifier topicId,
+            PlayerIdentifier creatorId,
+            Map<Language, String> names,
+            Map<Language, String> descriptions,
+            TopicCategory category,
+            @Nullable String imageUrl,
+            @Nullable String pictogramUrl,
+            Map<Language, Map<String, String>> titles,
+            boolean official,
+            Instant createdAt) implements TopicEvent {
+    }
+
+    record TopicNameUpdatedEvent(
+            TopicIdentifier topicId,
+            Language language,
+            String name,
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements TopicEvent {
+    }
+
+    /** {@code description} nulle : la description de la langue est effacée. */
+    record TopicDescriptionUpdatedEvent(
+            TopicIdentifier topicId,
+            Language language,
+            @Nullable String description,
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements TopicEvent {
+    }
+
+    record TopicCategoryUpdatedEvent(
+            TopicIdentifier topicId,
+            TopicCategory category,
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements TopicEvent {
+    }
+
+    record TopicImageUpdatedEvent(
+            TopicIdentifier topicId,
+            @Nullable String imageUrl,
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements TopicEvent {
+    }
+
+    record TopicBannerUpdatedEvent(
+            TopicIdentifier topicId,
+            @Nullable String bannerUrl,
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements TopicEvent {
+    }
+
+    record TopicPictogramUpdatedEvent(
+            TopicIdentifier topicId,
+            @Nullable String pictogramUrl,
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements TopicEvent {
+    }
+
+    /** Les titres d'une langue, par palier ; vide, la langue n'a plus de titre. */
+    record TopicTitlesUpdatedEvent(
+            TopicIdentifier topicId,
+            Language language,
+            Map<String, String> titles,
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements TopicEvent {
+    }
+
+    record TopicOfficialUpdatedEvent(
+            TopicIdentifier topicId,
+            boolean official,
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements TopicEvent {
+    }
+
+    record TopicPublishedEvent(
+            TopicIdentifier topicId,
+            PlayerIdentifier publishedBy,
+            Instant publishedAt) implements TopicEvent {
+    }
 
     /**
-     * Le sujet change d'état : publié, repassé en brouillon, fermé ou rouvert par la modération.
-     *
-     * @param closed fermé par la modération : la publication est refusée jusqu'à la réouverture
-     * @param reason motif d'un passage en brouillon ({@code AUTHOR_REQUEST}, {@code NOT_ENOUGH_QUESTIONS},
-     *               {@code ACCOUNT_DELETION}) ou de la fermeture, communiqué à l'auteur (DSA art. 17)
+     * Le sujet publié repasse en brouillon. Il porte son créateur et ses questions jouables restantes : notification
+     * prévient le créateur sans lecture.
      */
-    record TopicStatusChangedEvent(
-            String topicId,
-            TopicStatus status,
-            boolean closed,
-            @Nullable String reason,
-            String requestedBy,
-            Instant changedAt)
-            implements TopicEvent {}
+    record TopicUnpublishedEvent(
+            TopicIdentifier topicId,
+            PlayerIdentifier creatorId,
+            TopicUnpublishReason reason,
+            int playableQuestions,
+            PlayerIdentifier unpublishedBy,
+            Instant unpublishedAt) implements TopicEvent {
+    }
 
-    /** Brouillon supprimé par son créateur ; ses questions sont supprimées à la suite. */
-    record TopicDeletedEvent(String topicId, String requestedBy, Instant deletedAt) implements TopicEvent {}
+    /** Fermé par la modération : brouillon, publication bloquée ; {@code reason} est communiqué au créateur. */
+    record TopicClosedEvent(
+            TopicIdentifier topicId,
+            String reason,
+            PlayerIdentifier closedBy,
+            Instant closedAt) implements TopicEvent {
+    }
 
-    /** Un membre entre dans l'équipe ou change de rôle. */
-    record TopicMemberSetEvent(String topicId, String userId, TopicTeamRole role, String requestedBy, Instant occurredAt)
-            implements TopicEvent {}
+    /** Rouvert par la modération ; il reste brouillon. */
+    record TopicReopenedEvent(
+            TopicIdentifier topicId,
+            PlayerIdentifier reopenedBy,
+            Instant reopenedAt) implements TopicEvent {
+    }
 
-    /** Un membre quitte l'équipe. */
-    record TopicMemberRemovedEvent(String topicId, String userId, String requestedBy, Instant occurredAt)
-            implements TopicEvent {}
+    /** Brouillon supprimé ; ses questions sont supprimées à la suite. */
+    record TopicDeletedEvent(
+            TopicIdentifier topicId,
+            PlayerIdentifier deletedBy,
+            Instant deletedAt) implements TopicEvent {
+    }
 
-    /**
-     * Notification : un sujet publié est repassé en brouillon après la suppression d'un compte. Publié sur le bus
-     * d'événements par la suppression de compte ; il porte le propriétaire pour que notification n'ait aucune I/O.
-     */
-    record TopicUnpublishedAfterAccountDeletionEvent(
-            String topicId,
-            String ownerId,
-            String deletedUserId,
-            int remainingApprovedQuestions,
-            Instant occurredAt)
-            implements TopicEvent {}
+    record TopicMemberAddedEvent(
+            TopicIdentifier topicId,
+            PlayerIdentifier memberId,
+            TopicTeamRole role,
+            PlayerIdentifier addedBy,
+            Instant addedAt) implements TopicEvent {
+    }
+
+    record TopicMemberRoleUpdatedEvent(
+            TopicIdentifier topicId,
+            PlayerIdentifier memberId,
+            TopicTeamRole role,
+            PlayerIdentifier updatedBy,
+            Instant updatedAt) implements TopicEvent {
+    }
+
+    record TopicMemberRemovedEvent(
+            TopicIdentifier topicId,
+            PlayerIdentifier memberId,
+            PlayerIdentifier removedBy,
+            Instant removedAt) implements TopicEvent {
+    }
 }

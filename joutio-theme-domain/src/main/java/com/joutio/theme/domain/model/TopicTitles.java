@@ -1,23 +1,22 @@
 package com.joutio.theme.domain.model;
 
-import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.exception.TopicProblems;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Titres **thématiques personnalisés** d'un sujet : un libellé par **palier de rareté** et par
- * langue (ex. Histoire → {@code OR: "Maréchal d'Empire"}). Optionnels (le client retombe alors
- * sur « palier · nom du sujet »).
+ * Titres thématiques personnalisés d'un sujet, dans une langue : un libellé par palier de rareté (ex. Histoire →
+ * {@code OR: "Maréchal d'Empire"}). Optionnels : sans titre, le client compose « palier · nom du sujet ».
  *
- * <p>Les clés de palier sont le **miroir** de `MasteryTier` (joutio-player) — le domaine theme
- * ne dépend jamais d'un autre `*-domain` — et sont validées ici : toute clé inconnue est rejetée.</p>
+ * <p>Les clés de palier sont le miroir de {@code MasteryTier} (progression) : le domaine theme ne dépend d'aucun autre
+ * {@code *-domain}. Toute clé inconnue est refusée.</p>
  */
 public final class TopicTitles {
 
-    /** Clés de palier attendues (miroir de `MasteryTier`), dans l'ordre croissant. */
+    /** Clés de palier attendues, dans l'ordre croissant. */
     public static final List<String> TIERS = List.of(
             "FER", "BRONZE", "ARGENT", "OR", "PLATINE", "EMERAUDE", "DIAMANT");
 
@@ -27,49 +26,42 @@ public final class TopicTitles {
     }
 
     /**
-     * Normalise et valide la carte des titres : langues et clés de palier inconnues rejetées,
-     * libellés vides ou trop longs rejetés, entrées vides supprimées. Renvoie {@code null} si
-     * rien n'est défini (titre absent = repli client).
+     * Les titres d'une langue, normalisés : paliers en majuscules, libellés sans espaces autour. Une carte vide
+     * efface les titres de la langue.
      */
-    public static Map<Language, Map<String, String>> normalize(
-            String topicId, Map<Language, Map<String, String>> titles) {
-        if (titles == null || titles.isEmpty()) {
-            return null;
+    public static Map<String, String> normalize(TopicIdentifier topicId, Map<String, String> titles) {
+        Map<String, String> clean = new LinkedHashMap<>();
+        if (titles == null) {
+            return clean;
         }
-        Map<Language, Map<String, String>> clean = new LinkedHashMap<>();
-        titles.forEach((language, byTier) -> {
-            if (language == null) {
-                throw new TopicProblems.InvalidTopicTitlesProblem(topicId, "title language is required");
-            }
-            if (byTier == null || byTier.isEmpty()) {
-                return;
-            }
-            Map<String, String> labels = new LinkedHashMap<>();
-            byTier.forEach((tier, label) -> {
-                String key = requireTier(topicId, tier);
-                if (label == null || label.isBlank()) {
-                    throw new TopicProblems.InvalidTopicTitlesProblem(topicId, "title label is required for " + key);
-                }
-                String value = label.trim();
-                if (value.length() > MAX_LABEL_LENGTH) {
-                    throw new TopicProblems.InvalidTopicTitlesProblem(topicId,
-                            "title label too long for " + key + " (" + value.length() + " > "
-                                    + MAX_LABEL_LENGTH + ")");
-                }
-                labels.put(key, value);
-            });
-            if (!labels.isEmpty()) {
-                clean.put(language, labels);
-            }
-        });
-        return clean.isEmpty() ? null : clean;
+        for (Map.Entry<String, String> entry : titles.entrySet()) {
+            String tier = requireTier(topicId, entry.getKey());
+            String label = requireLabel(topicId, tier, entry.getValue());
+            clean.put(tier, label);
+        }
+        return clean;
     }
 
-    private static String requireTier(String topicId, String tier) {
-        String key = tier == null ? "" : tier.trim().toUpperCase();
+    private static String requireTier(TopicIdentifier topicId, String tier) {
+        String key = "";
+        if (tier != null) {
+            key = tier.trim().toUpperCase();
+        }
         if (!TIERS.contains(key)) {
-            throw new TopicProblems.InvalidTopicTitlesProblem(topicId, "unknown mastery tier '" + tier + "'");
+            throw new TopicProblems.InvalidTopicTitlesProblem(topicId.value(), "unknown mastery tier '" + tier + "'");
         }
         return key;
+    }
+
+    private static String requireLabel(TopicIdentifier topicId, String tier, String label) {
+        if (label == null || label.isBlank()) {
+            throw new TopicProblems.InvalidTopicTitlesProblem(topicId.value(), "title label is required for " + tier);
+        }
+        String value = label.trim();
+        if (value.length() > MAX_LABEL_LENGTH) {
+            throw new TopicProblems.InvalidTopicTitlesProblem(topicId.value(),
+                    "title label too long for " + tier + " (" + value.length() + " > " + MAX_LABEL_LENGTH + ")");
+        }
+        return value;
     }
 }

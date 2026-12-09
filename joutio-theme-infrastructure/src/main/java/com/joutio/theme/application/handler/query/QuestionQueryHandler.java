@@ -1,110 +1,175 @@
 package com.joutio.theme.application.handler.query;
 
+import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.theme.domain.exception.QuestionProblems;
 import com.joutio.theme.domain.exception.TopicProblems;
-import com.joutio.theme.domain.model.QuestionEditorResponse;
-import com.joutio.theme.domain.model.QuestionReportCount;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
+import com.joutio.theme.domain.model.QuestionDifficulty;
+import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicPermissions;
+import com.joutio.theme.domain.model.TopicStatus;
+import com.joutio.theme.domain.model.TopicTeamRole;
+import com.joutio.theme.domain.port.out.QuestionReportCountRepositoryPort;
 import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicTeamRepositoryPort;
-import java.util.Comparator;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import com.joutio.microservice.core.domain.model.i18n.Language;
-import com.joutio.theme.domain.exception.QuestionProblems;
-import com.joutio.theme.domain.model.Question;
-import com.joutio.theme.domain.model.QuestionLanguageCoverage;
 import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
+import com.joutio.theme.domain.port.out.TopicRepositoryPort;
+import com.joutio.theme.domain.query.EditorQuestion;
+import com.joutio.theme.domain.query.Question;
+import com.joutio.theme.domain.query.QuestionLanguageCoverage;
 import com.joutio.theme.domain.query.QuestionQuery;
-
+import com.joutio.theme.domain.query.QuestionReportCount;
+import com.joutio.theme.domain.query.StaffQuestionDetail;
+import com.joutio.theme.domain.query.Topic;
 import org.axonframework.queryhandling.QueryHandler;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Component
 public class QuestionQueryHandler {
 
-    private static final Logger logger = LoggerFactory.getLogger(QuestionQueryHandler.class);
-
-    private final com.joutio.theme.domain.port.out.TopicRepositoryPort topics;
-    private final QuestionRepositoryPort questionRepositoryPort;
-    private final TopicTeamRepositoryPort teams;
+    private final QuestionRepositoryPort questions;
+    private final TopicRepositoryPort topics;
     private final QuestionReportRepositoryPort reports;
+    private final QuestionReportCountRepositoryPort reportCounts;
 
-    public QuestionQueryHandler(
-            QuestionRepositoryPort questionRepositoryPort,
-            com.joutio.theme.domain.port.out.TopicRepositoryPort topics,
-            TopicTeamRepositoryPort teams,
-            QuestionReportRepositoryPort reports) {
-        this.teams = teams;
-        this.reports = reports;
+    public QuestionQueryHandler(QuestionRepositoryPort questions,
+                                TopicRepositoryPort topics,
+                                QuestionReportRepositoryPort reports,
+                                QuestionReportCountRepositoryPort reportCounts) {
+        this.questions = questions;
         this.topics = topics;
-        this.questionRepositoryPort = questionRepositoryPort;
+        this.reports = reports;
+        this.reportCounts = reportCounts;
     }
 
     @QueryHandler
-    public Question handle(QuestionQuery.GetQuestionByIdQuery query) {
-        return questionRepositoryPort
-                .findById(query.questionId())
-                .orElseThrow(
-                        () -> new QuestionProblems.QuestionNotFoundProblem(query.questionId()));
+    public @Nullable Question handle(QuestionQuery.GetQuestionQuery query) {
+        return questions.findById(query.questionId()).orElse(null);
     }
 
     @QueryHandler
-    public List<Question> handle(QuestionQuery.GetQuestionsByTopicIdQuery query) {
-        return questionRepositoryPort.findByTopicId(query.topicId());
-    }
-
-    @QueryHandler
-    public List<Question> handle(QuestionQuery.GetRandomApprovedQuestionsQuery query) {
-        var topic = topics.findById(query.topicId()).orElse(null);
-        if (topic == null) {
-            logger.warn("Tirage refusé, sujet introuvable: topicId={}", query.topicId());
-            throw new com.joutio.theme.domain.exception.TopicProblems.TopicNotFoundProblem(
-                    query.topicId());
-        }
-        if (topic.status() != com.joutio.theme.domain.model.TopicStatus.PUBLISHED) {
-            logger.warn(
-                    "Tirage refusé, sujet non publié: topicId={}, status={}",
-                    query.topicId(),
-                    topic.status());
-            throw new com.joutio.theme.domain.exception.TopicProblems.TopicUnavailableProblem(
-                    query.topicId());
-        }
-        return questionRepositoryPort.findRandomApprovedByTopicId(
-                query.topicId(),
-                query.count(),
-                query.languages(),
-                query.difficulties(),
-                query.excludeQuestionIds());
+    public List<Question> handle(QuestionQuery.GetQuestionsByTopicQuery query) {
+        return questions.findByTopic(query.topicId());
     }
 
     /**
-     * Couverture de toutes les combinaisons non vides des langues supportées : la façade prépare
-     * ainsi une photo locale au ticket d'appariement (les événements de la saga restent
-     * auto-suffisants, aucune query dans un handler de saga).
+     * Tirage : seules les questions approuvées qui ont un contenu dans toutes les langues demandées. Difficulté et
+     * exclusions ne règlent que l'ordre : jamais jouée, puis difficulté cible, puis inconnue, puis le reste ; au
+     * hasard à chaque rang.
      */
     @QueryHandler
-    public List<QuestionLanguageCoverage> handle(
-            QuestionQuery.GetTopicLanguageCoverageQuery query) {
-        return nonEmptyLanguageCombinations().stream()
-                .map(
-                        languages ->
-                                new QuestionLanguageCoverage(
-                                        languages,
-                                        questionRepositoryPort.countApprovedByTopicAndLanguages(
-                                                query.topicId(), languages)))
-                .toList();
+    public List<Question> handle(QuestionQuery.GetRandomApprovedQuestionsQuery query) {
+        Topic topic = topics.findById(query.topicId())
+                .orElseThrow(() -> new TopicProblems.TopicNotFoundProblem(query.topicId().value()));
+        if (topic.status() != TopicStatus.PUBLISHED) {
+            throw new TopicProblems.TopicUnavailableProblem(query.topicId().value());
+        }
+        List<Question> candidates = new ArrayList<>();
+        for (Question question : questions.findByTopicAndStatus(query.topicId(), QuestionStatus.APPROVED)) {
+            if (question.contents().keySet().containsAll(query.languages())) {
+                candidates.add(question);
+            }
+        }
+        Collections.shuffle(candidates);
+        Comparator<Question> preferred = Comparator
+                .comparing((Question question) -> query.excludedQuestionIds().contains(question.questionId()))
+                .thenComparing(question -> !hasTargetDifficulty(question, query.difficulties()))
+                .thenComparing(question -> question.difficulty() != null);
+        candidates.sort(preferred);
+        return candidates.subList(0, Math.min(query.count(), candidates.size()));
     }
 
-    private static List<Set<Language>> nonEmptyLanguageCombinations() {
+    /**
+     * Couverture de toutes les combinaisons non vides des langues : l'appelant la porte dans son ticket
+     * d'appariement, sans requête dans une saga.
+     */
+    @QueryHandler
+    public List<QuestionLanguageCoverage> handle(QuestionQuery.GetTopicLanguageCoverageQuery query) {
+        List<Question> approved = questions.findByTopicAndStatus(query.topicId(), QuestionStatus.APPROVED);
+        List<QuestionLanguageCoverage> coverage = new ArrayList<>();
+        for (Set<Language> languages : languageCombinations()) {
+            int count = 0;
+            for (Question question : approved) {
+                if (question.contents().keySet().containsAll(languages)) {
+                    count++;
+                }
+            }
+            coverage.add(new QuestionLanguageCoverage(languages, count));
+        }
+        return coverage;
+    }
+
+    /** Les questions d'un sujet dans l'atelier : toutes pour un gestionnaire, les siennes pour un rédacteur. */
+    @QueryHandler
+    public List<EditorQuestion> handle(QuestionQuery.GetEditorQuestionsQuery query) {
+        Requester viewer = query.viewer();
+        TopicTeamRole role = topics.findById(query.topicId())
+                .map(topic -> topic.roleOf(viewer.playerId()))
+                .orElse(null);
+        TopicPermissions permissions = viewer.permissions(role);
+        if (!permissions.canContribute()) {
+            throw new TopicProblems.TopicNotOwnerProblem(query.topicId().value(), viewer.playerId().value());
+        }
+        List<Question> visible = new ArrayList<>();
+        for (Question question : questions.findByTopic(query.topicId())) {
+            if (permissions.canManage() || viewer.playerId().equals(question.creatorId())) {
+                visible.add(question);
+            }
+        }
+        visible.sort(Comparator.comparing(Question::createdAt).reversed());
+        List<QuestionIdentifier> questionIds = new ArrayList<>();
+        for (Question question : visible) {
+            questionIds.add(question.questionId());
+        }
+        Map<QuestionIdentifier, QuestionReportCount> counts = reportCounts.findAll(questionIds);
+        List<EditorQuestion> result = new ArrayList<>();
+        for (Question question : visible) {
+            result.add(EditorQuestion.of(question, countOf(counts, question)));
+        }
+        return result;
+    }
+
+    @QueryHandler
+    public SearchResponse<EditorQuestion> handle(QuestionQuery.SearchEditorQuestionsQuery query) {
+        return questions.searchEditorQuestions(query.request());
+    }
+
+    @QueryHandler
+    public StaffQuestionDetail handle(QuestionQuery.GetStaffQuestionDetailQuery query) {
+        Question question = questions.findById(query.questionId())
+                .orElseThrow(() -> new QuestionProblems.QuestionNotFoundProblem(query.questionId().value()));
+        QuestionReportCount count = reportCounts.find(query.questionId())
+                .orElseGet(() -> QuestionReportCount.none(question.questionId(), question.topicId()));
+        return StaffQuestionDetail.of(question, count, reports.findByQuestion(query.questionId()));
+    }
+
+    private static boolean hasTargetDifficulty(Question question, Set<QuestionDifficulty> difficulties) {
+        if (question.difficulty() == null) {
+            return false;
+        }
+        return difficulties.contains(question.difficulty());
+    }
+
+    private static QuestionReportCount countOf(Map<QuestionIdentifier, QuestionReportCount> counts, Question question) {
+        QuestionReportCount count = counts.get(question.questionId());
+        if (count == null) {
+            return QuestionReportCount.none(question.questionId(), question.topicId());
+        }
+        return count;
+    }
+
+    private static List<Set<Language>> languageCombinations() {
         Language[] languages = Language.values();
         List<Set<Language>> combinations = new ArrayList<>();
         for (int mask = 1; mask < (1 << languages.length); mask++) {
@@ -117,28 +182,5 @@ public class QuestionQueryHandler {
             combinations.add(Set.copyOf(combination));
         }
         return combinations;
-    }
-
-    @QueryHandler
-    public List<QuestionEditorResponse> handle(QuestionQuery.GetTopicQuestionsQuery query) {
-        Requester viewer = query.viewer();
-        TopicPermissions permissions = viewer.permissions(viewer.staff() ? null
-                : teams.members(query.topicId()).get(viewer.userId()));
-        if (!permissions.canContribute()) {
-            throw new TopicProblems.TopicNotOwnerProblem(query.topicId(), viewer.userId());
-        }
-        List<Question> questions = questionRepositoryPort.findByTopicId(query.topicId()).stream()
-                .filter(question -> permissions.canManage() || viewer.userId().equals(question.creatorId()))
-                .sorted(Comparator.comparing(Question::createdAt, Comparator.nullsLast(Comparator.reverseOrder())))
-                .toList();
-        if (questions.isEmpty()) {
-            return List.of();
-        }
-        Map<String, QuestionReportCount> counts = reports.findCountsByQuestionIds(
-                        questions.stream().map(Question::questionId).toList()).stream()
-                .collect(Collectors.toMap(QuestionReportCount::questionId, Function.identity(), (first, _) -> first));
-        return questions.stream()
-                .map(question -> QuestionEditorResponse.of(question, counts.get(question.questionId())))
-                .toList();
     }
 }

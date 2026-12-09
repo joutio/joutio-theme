@@ -169,6 +169,18 @@ public final class TopicProblems {
     }
 
     /** Action de l'équipe réservée au Premium (ajouter un membre, nommer un administrateur). */
+    public static class TopicMemberNotFoundProblem extends TopicProblem {
+        public TopicMemberNotFoundProblem(String topicId, String memberId) {
+            super(
+                    topicId,
+                    "urn:joutio:topic:memberNotFound",
+                    ProblemCategory.BUSINESS_RESOURCE_MISSING,
+                    "Topic member not found",
+                    "The player " + memberId + " is not a member of the topic " + topicId,
+                    null);
+        }
+    }
+
     public static class TopicPremiumRequiredProblem extends TopicProblem {
         public TopicPremiumRequiredProblem(String topicId) {
             super(

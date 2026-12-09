@@ -1,23 +1,27 @@
 package com.joutio.theme.domain.model;
 
-/** Effective permissions: a stored administrator without Premium acts as a writer. */
+import org.jmolecules.ddd.types.ValueObject;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Droits effectifs d'un membre de l'équipe : un administrateur enregistré sans Premium agit comme un rédacteur.
+ *
+ * @param canContribute rédiger des questions (tout membre)
+ * @param canManage     gérer le sujet et modérer ses questions (créateur, administrateur Premium)
+ * @param canManageTeam retirer des membres, changer leur rôle
+ * @param canAddMembers ajouter un membre (gestionnaire Premium)
+ */
 public record TopicPermissions(
-        TopicTeamRole role,
+        @Nullable TopicTeamRole role,
         boolean canContribute,
         boolean canManage,
         boolean canManageTeam,
-        boolean canAddMembers) {
-    public static TopicPermissions forMember(TopicTeamRole role, boolean premium) {
-        boolean owner = role == TopicTeamRole.CREATOR;
-        boolean manager = owner || role == TopicTeamRole.ADMIN && premium;
-        return new TopicPermissions(role, role != null, manager, manager, manager && premium);
-    }
+        boolean canAddMembers) implements ValueObject {
 
-    public boolean canEdit(Question question, String userId) {
-        return canManage
-                || canContribute
-                        && userId.equals(question.creatorId())
-                        && (question.status() == QuestionStatus.PENDING
-                                || question.status() == QuestionStatus.REJECTED);
+    public static TopicPermissions forMember(@Nullable TopicTeamRole role, boolean premium) {
+        boolean owner = role == TopicTeamRole.CREATOR;
+        boolean premiumAdmin = role == TopicTeamRole.ADMIN && premium;
+        boolean manager = owner || premiumAdmin;
+        return new TopicPermissions(role, role != null, manager, manager, manager && premium);
     }
 }

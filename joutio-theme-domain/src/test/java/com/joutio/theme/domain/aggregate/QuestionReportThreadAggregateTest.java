@@ -4,15 +4,22 @@ import com.joutio.axon.test.JoutioAxonMatchers;
 import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.command.QuestionReportCommand;
 import com.joutio.theme.domain.event.QuestionReportEvent;
+import com.joutio.theme.domain.exception.QuestionReportProblems;
+import com.joutio.theme.domain.exception.TopicProblems;
+import com.joutio.theme.domain.identifier.GameIdentifier;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
+import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
+import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionReportReason;
-import com.joutio.theme.domain.model.QuestionReportResolution;
 import com.joutio.theme.domain.model.QuestionReportResult;
-import com.joutio.theme.domain.model.QuestionReportRules;
 import com.joutio.theme.domain.model.QuestionReportSnapshot;
 import com.joutio.theme.domain.model.QuestionReportSnapshotSource;
-import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.Requester;
-import com.joutio.theme.domain.port.out.TopicTeamRepositoryPort;
+import com.joutio.theme.domain.model.TopicTeamRole;
+import org.axonframework.commandhandling.CommandHandler;
+import org.axonframework.modelling.command.Repository;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.junit.jupiter.api.Test;
 
@@ -20,123 +27,133 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-
 class QuestionReportThreadAggregateTest {
 
-    private static final Instant NOW = Instant.parse("2026-10-17T10:00:00Z");
-    private static final String THREAD = QuestionReportRules.threadId("question-1");
+    private static final Instant NOW = Instant.parse("2026-12-09T10:00:00Z");
+    private static final QuestionIdentifier QUESTION = new QuestionIdentifier("question-1");
+    private static final QuestionReportThreadIdentifier THREAD = QuestionReportThreadIdentifier.of(QUESTION);
+    private static final TopicIdentifier TOPIC = new TopicIdentifier("topic-1");
+    private static final PlayerIdentifier CREATOR = new PlayerIdentifier("creator");
+    private static final PlayerIdentifier REPORTER = new PlayerIdentifier("reporter");
+    private static final PlayerIdentifier WRITER = new PlayerIdentifier("writer");
+    private static final QuestionReportIdentifier REPORT = new QuestionReportIdentifier("report-1");
+    private static final QuestionReportSnapshot SNAPSHOT = new QuestionReportSnapshot("Question ?", null,
+            Map.of("A", "a"), Map.of(), "A", "fr", QuestionReportSnapshotSource.PLAYED);
 
     private final AggregateTestFixture<QuestionReportThreadAggregate> fixture =
             new AggregateTestFixture<>(QuestionReportThreadAggregate.class);
 
-    {
-        fixture.registerInjectableResource(org.mockito.Mockito.mock(TopicTeamRepositoryPort.class));
+    /** Ce que fait {@code QuestionCommandHandler} : il lit le rôle du demandeur et le donne au fil. */
+    static final class TeamRoles {
+
+        private final Repository<QuestionReportThreadAggregate> threads;
+        private final Map<PlayerIdentifier, TopicTeamRole> roles;
+
+        TeamRoles(Repository<QuestionReportThreadAggregate> threads, Map<PlayerIdentifier, TopicTeamRole> roles) {
+            this.threads = threads;
+            this.roles = roles;
+        }
+
+        @CommandHandler
+        void handle(QuestionReportCommand.ResolveQuestionReportCommand command) {
+            TopicTeamRole role = roles.get(command.requester().playerId());
+            threads.load(command.threadId().value()).execute(thread -> thread.resolve(command, role));
+        }
+
+        @CommandHandler
+        void handle(QuestionReportCommand.DismissQuestionReportCommand command) {
+            TopicTeamRole role = roles.get(command.requester().playerId());
+            threads.load(command.threadId().value()).execute(thread -> thread.dismiss(command, role));
+        }
+    }
+
+    QuestionReportThreadAggregateTest() {
+        Map<PlayerIdentifier, TopicTeamRole> roles = Map.of(
+                CREATOR, TopicTeamRole.CREATOR,
+                WRITER, TopicTeamRole.WRITER);
+        fixture.registerAnnotatedCommandHandler(new TeamRoles(fixture.getRepository(), roles));
     }
 
     @Test
-    void report_createsAnOpenReport() {
+    void report_opensAReport() {
         fixture.givenNoPriorActivity()
-                .when(reportCommand())
+                .when(report(Set.of(QuestionReportReason.ANSWERS)))
                 .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
                         QuestionReportEvent.QuestionReportedEvent.class,
                         event -> {
                             QuestionReportEvent.QuestionReportedEvent reported =
                                     (QuestionReportEvent.QuestionReportedEvent) event;
-                            return THREAD.equals(reported.threadId())
-                                    && "question-1".equals(reported.questionId())
-                                    && "reporter-1".equals(reported.reporterId());
-                        }))
-                .expectResultMessagePayloadMatching(
-                        org.hamcrest.Matchers.instanceOf(QuestionReportResult.class));
+                            return THREAD.equals(reported.threadId()) && REPORTER.equals(reported.reporterId());
+                        }));
     }
 
     @Test
-    void report_isIdempotentWhileAnOpenReportExists() {
-        fixture.given(reported("report-1"))
-                .when(reportCommand())
+    void report_whileOpen_returnsTheOpenReport() {
+        fixture.given(reported())
+                .when(report(Set.of(QuestionReportReason.ANSWERS)))
                 .expectNoEvents()
-                .expectResultMessagePayload(new QuestionReportResult("report-1", false));
+                .expectResultMessagePayload(new QuestionReportResult(REPORT, false));
     }
 
     @Test
-    void resolve_closesTheReport() {
-        fixture.given(reported("report-1"))
-                .when(new QuestionReportCommand.ResolveQuestionReportCommand(
-                        THREAD, "report-1", QuestionReportResolution.RESOLVED,
-                        Requester.staff("admin-1"), "Corrigé", NOW.plusSeconds(60)))
-                .expectEvents(new QuestionReportEvent.QuestionReportReviewedEvent(
-                        THREAD, "report-1", "question-1", "topic-1", QuestionReportStatus.RESOLVED,
-                        "admin-1", "Corrigé", NOW.plusSeconds(60), 0));
+    void report_withoutReason_isRejected() {
+        fixture.givenNoPriorActivity()
+                .when(report(Set.of()))
+                .expectException(QuestionReportProblems.InvalidQuestionReportProblem.class);
     }
 
     @Test
-    void report_afterResolution_opensANewReport() {
-        fixture.given(
-                        reported("report-1"),
-                        new QuestionReportEvent.QuestionReportReviewedEvent(
-                                THREAD, "report-1", "question-1", "topic-1", QuestionReportStatus.RESOLVED,
-                                "admin-1", "Corrigé", NOW.plusSeconds(60), 0))
-                .when(reportCommand())
+    void resolve_byTheCreator_resolvesTheReport() {
+        fixture.given(reported())
+                .when(new QuestionReportCommand.ResolveQuestionReportCommand(THREAD, REPORT,
+                        Requester.player(CREATOR, false), "Corrigé", NOW))
+                .expectEvents(new QuestionReportEvent.QuestionReportResolvedEvent(THREAD, REPORT, QUESTION, TOPIC,
+                        "Corrigé", CREATOR, NOW));
+    }
+
+    @Test
+    void dismiss_byAWriter_isRejected() {
+        fixture.given(reported())
+                .when(new QuestionReportCommand.DismissQuestionReportCommand(THREAD, REPORT,
+                        Requester.player(WRITER, true), null, NOW))
+                .expectException(TopicProblems.TopicNotOwnerProblem.class);
+    }
+
+    @Test
+    void dismiss_closedReport_isANoOp() {
+        fixture.given(reported(), new QuestionReportEvent.QuestionReportResolvedEvent(THREAD, REPORT, QUESTION, TOPIC,
+                        null, CREATOR, NOW))
+                .when(new QuestionReportCommand.DismissQuestionReportCommand(THREAD, REPORT,
+                        Requester.player(CREATOR, false), null, NOW))
+                .expectNoEvents();
+    }
+
+    @Test
+    void resolve_unknownReport_isRejected() {
+        fixture.given(reported())
+                .when(new QuestionReportCommand.ResolveQuestionReportCommand(THREAD,
+                        new QuestionReportIdentifier("unknown"), Requester.staff(CREATOR), null, NOW))
+                .expectException(QuestionReportProblems.QuestionReportNotFoundProblem.class);
+    }
+
+    @Test
+    void report_afterTheClosure_opensANewReport() {
+        fixture.given(reported(), new QuestionReportEvent.QuestionReportDismissedEvent(THREAD, REPORT, QUESTION,
+                        TOPIC, null, CREATOR, NOW))
+                .when(report(Set.of(QuestionReportReason.ANSWERS)))
                 .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
                         QuestionReportEvent.QuestionReportedEvent.class,
-                        event -> !"report-1".equals(
-                                ((QuestionReportEvent.QuestionReportedEvent) event).reportId())))
-                .expectResultMessagePayloadMatching(
-                        org.hamcrest.Matchers.instanceOf(QuestionReportResult.class));
+                        event -> !REPORT.equals(((QuestionReportEvent.QuestionReportedEvent) event).reportId())));
     }
 
-    @Test
-    void report_byAnotherPlayer_opensASecondReport() {
-        fixture.given(reported("report-1"))
-                .when(reportCommand("reporter-2"))
-                .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
-                        QuestionReportEvent.QuestionReportedEvent.class,
-                        event -> "reporter-2".equals(
-                                ((QuestionReportEvent.QuestionReportedEvent) event).reporterId())));
+    private static QuestionReportCommand.ReportQuestionCommand report(Set<QuestionReportReason> reasons) {
+        return new QuestionReportCommand.ReportQuestionCommand(THREAD, QUESTION, TOPIC, CREATOR, REPORTER,
+                new GameIdentifier("game-1"), reasons, null, Language.FR, SNAPSHOT, NOW);
     }
 
-    @Test
-    void resolve_countsTheReportsStillOpen() {
-        fixture.given(reported("report-1"), reported("report-2", "reporter-2"))
-                .when(new QuestionReportCommand.ResolveQuestionReportCommand(
-                        THREAD, "report-1", QuestionReportResolution.RESOLVED,
-                        Requester.staff("admin-1"), "Corrigé", NOW.plusSeconds(60)))
-                .expectEvents(new QuestionReportEvent.QuestionReportReviewedEvent(
-                        THREAD, "report-1", "question-1", "topic-1", QuestionReportStatus.RESOLVED,
-                        "admin-1", "Corrigé", NOW.plusSeconds(60), 1));
-    }
-
-    @Test
-    void threadId_isOnePerQuestion() {
-        assertEquals("reports:q", QuestionReportRules.threadId("q"));
-    }
-
-    private static QuestionReportEvent.QuestionReportedEvent reported(String reportId) {
-        return reported(reportId, "reporter-1");
-    }
-
-    private static QuestionReportEvent.QuestionReportedEvent reported(String reportId, String reporterId) {
-        return new QuestionReportEvent.QuestionReportedEvent(
-                THREAD, reportId, "question-1", "topic-1", "creator-1",
-                reporterId, "game-1", Set.of(QuestionReportReason.ANSWERS),
-                null, Language.FR, snapshot(), NOW);
-    }
-
-    private static QuestionReportCommand.ReportQuestionCommand reportCommand() {
-        return reportCommand("reporter-1");
-    }
-
-    private static QuestionReportCommand.ReportQuestionCommand reportCommand(String reporterId) {
-        return new QuestionReportCommand.ReportQuestionCommand(
-                THREAD, "question-1", "topic-1", "creator-1", reporterId, "game-1",
-                Set.of(QuestionReportReason.ANSWERS), "La bonne réponse est fausse",
-                Language.FR, snapshot(), NOW);
-    }
-
-    private static QuestionReportSnapshot snapshot() {
-        return new QuestionReportSnapshot(
-                "Capitale de la France ?", null, Map.of("A", "Paris", "B", "Lyon"),
-                Map.of(), "A", "fr", QuestionReportSnapshotSource.PLAYED);
+    private static QuestionReportEvent.QuestionReportedEvent reported() {
+        return new QuestionReportEvent.QuestionReportedEvent(THREAD, REPORT, QUESTION, TOPIC, CREATOR, REPORTER,
+                new GameIdentifier("game-1"), Set.of(QuestionReportReason.ANSWERS), null, Language.FR, SNAPSHOT,
+                NOW);
     }
 }
