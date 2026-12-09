@@ -1,3 +1,13 @@
+## [0.3.0](https://github.com/joutio/joutio-theme/compare/v0.2.0...v0.3.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **theme:** model topics and questions with value objects
+
+### Code Refactoring
+
+* **theme:** model topics and questions with value objects ([fdc2226](https://github.com/joutio/joutio-theme/commit/fdc22260d90405b0d591226ee20e89391d84ec33))
+
 ## [0.2.0](https://github.com/joutio/joutio-theme/compare/v0.1.2...v0.2.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES
