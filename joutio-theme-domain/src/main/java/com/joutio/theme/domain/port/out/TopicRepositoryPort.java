@@ -6,7 +6,6 @@ import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.query.Topic;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jmolecules.architecture.hexagonal.SecondaryPort;
@@ -18,8 +17,6 @@ public interface TopicRepositoryPort {
     void save(Topic topic);
 
     Optional<Topic> findById(TopicIdentifier topicId);
-
-    List<Topic> findAllById(Collection<TopicIdentifier> topicIds);
 
     /** Tous les sujets, tous statuts. */
     List<Topic> findAll();

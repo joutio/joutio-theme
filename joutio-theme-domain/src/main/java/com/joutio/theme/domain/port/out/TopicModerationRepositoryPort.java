@@ -16,7 +16,4 @@ public interface TopicModerationRepositoryPort {
     Optional<TopicModeration> find(TopicIdentifier topicId);
 
     void delete(TopicIdentifier topicId);
-
-    /** Efface toutes les modérations (remise à zéro de la projection). */
-    void deleteAll();
 }

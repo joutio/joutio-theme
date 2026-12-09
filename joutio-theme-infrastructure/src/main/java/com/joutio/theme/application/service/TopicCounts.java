@@ -105,11 +105,4 @@ public class TopicCounts {
         popularities.delete(topicId);
         moderations.delete(topicId);
     }
-
-    public void reset() {
-        popularities.deleteAll();
-        moderations.deleteAll();
-        followers.deleteAll();
-        games.deleteAll();
-    }
 }

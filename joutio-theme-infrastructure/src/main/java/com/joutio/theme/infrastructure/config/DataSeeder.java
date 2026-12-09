@@ -531,7 +531,6 @@ public class DataSeeder {
         return hasCause(throwable, TopicProblems.TopicNotInDraftProblem.class);
     }
 
-
     private boolean hasCause(Throwable throwable, Class<? extends Throwable> type) {
         Throwable cause = throwable;
         while (cause != null) {

@@ -38,12 +38,6 @@ public final class TopicProblems {
         }
     }
 
-    public static class CreatorIdEmptyProblem extends TopicProblem {
-        public CreatorIdEmptyProblem(String topicId) {
-            super(topicId, "urn:joutio:topic:creatorIdEmpty", "Creator ID cannot be empty");
-        }
-    }
-
     public static class TopicNotInDraftProblem extends TopicProblem {
         public TopicNotInDraftProblem(String topicId) {
             super(

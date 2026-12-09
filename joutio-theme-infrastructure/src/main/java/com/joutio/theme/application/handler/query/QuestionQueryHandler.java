@@ -5,7 +5,6 @@ import com.joutio.microservice.core.infrastructure.in.api.response.SearchRespons
 import com.joutio.theme.domain.exception.QuestionProblems;
 import com.joutio.theme.domain.exception.TopicProblems;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
-import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.Requester;

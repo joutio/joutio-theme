@@ -86,16 +86,6 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Question> findAllById(Collection<QuestionIdentifier> questionIds) {
-        List<String> ids = new ArrayList<>();
-        for (QuestionIdentifier questionId : questionIds) {
-            ids.add(questionId.value());
-        }
-        return toQuestions(questions.findAllById(ids));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public List<Question> findByTopic(TopicIdentifier topicId) {
         return toQuestions(questions.findByTopicId(topicId.value()));
     }

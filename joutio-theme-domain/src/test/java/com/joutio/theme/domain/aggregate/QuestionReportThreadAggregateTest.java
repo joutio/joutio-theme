@@ -15,7 +15,6 @@ import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionReportReason;
 import com.joutio.theme.domain.model.QuestionReportResult;
 import com.joutio.theme.domain.model.QuestionReportSnapshot;
-import com.joutio.theme.domain.model.QuestionReportSnapshotSource;
 import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicTeamRole;
 import org.axonframework.commandhandling.CommandHandler;
@@ -38,7 +37,7 @@ class QuestionReportThreadAggregateTest {
     private static final PlayerIdentifier WRITER = new PlayerIdentifier("writer");
     private static final QuestionReportIdentifier REPORT = new QuestionReportIdentifier("report-1");
     private static final QuestionReportSnapshot SNAPSHOT = new QuestionReportSnapshot("Question ?", null,
-            Map.of("A", "a"), Map.of(), "A", "fr", QuestionReportSnapshotSource.PLAYED);
+            Map.of("A", "a"), Map.of(), "A", "fr");
 
     private final AggregateTestFixture<QuestionReportThreadAggregate> fixture =
             new AggregateTestFixture<>(QuestionReportThreadAggregate.class);

@@ -54,10 +54,4 @@ public class TopicFollowerRepositoryAdapter implements TopicFollowerRepositoryPo
     public int countByTopic(TopicIdentifier topicId) {
         return followers.countByIdTopicId(topicId.value());
     }
-
-    @Override
-    @Transactional
-    public void deleteAll() {
-        followers.deleteAllInBatch();
-    }
 }

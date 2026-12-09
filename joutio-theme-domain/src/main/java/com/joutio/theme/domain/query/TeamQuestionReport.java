@@ -4,7 +4,6 @@ import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
 import com.joutio.theme.domain.model.QuestionReportReason;
 import com.joutio.theme.domain.model.QuestionReportSnapshot;
-import com.joutio.theme.domain.model.QuestionReportSnapshotSource;
 import com.joutio.theme.domain.model.QuestionReportStatus;
 import org.jmolecules.architecture.cqrs.QueryModel;
 import org.jspecify.annotations.Nullable;
@@ -36,8 +35,7 @@ public record TeamQuestionReport(
             List<Answer> answers,
             List<Content> translations,
             @Nullable String correctAnswer,
-            @Nullable String language,
-            @Nullable QuestionReportSnapshotSource source) {
+            @Nullable String language) {
     }
 
     public record Answer(String choice, String text) {
@@ -80,8 +78,7 @@ public record TeamQuestionReport(
                 answers(snapshot.answers()),
                 translations,
                 snapshot.correctAnswer(),
-                snapshot.language(),
-                snapshot.source());
+                snapshot.language());
     }
 
     private static List<Answer> answers(@Nullable Map<String, String> answers) {

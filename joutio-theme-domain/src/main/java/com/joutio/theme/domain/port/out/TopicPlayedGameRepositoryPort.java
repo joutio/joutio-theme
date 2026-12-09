@@ -21,7 +21,4 @@ public interface TopicPlayedGameRepositoryPort {
     Map<TopicIdentifier, Long> countPlayedSince(Instant since);
 
     int countByTopic(TopicIdentifier topicId);
-
-    /** Efface toutes les parties (remise à zéro de la projection). */
-    void deleteAll();
 }

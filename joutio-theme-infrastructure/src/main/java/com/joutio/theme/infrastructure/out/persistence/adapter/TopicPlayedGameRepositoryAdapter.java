@@ -52,10 +52,4 @@ public class TopicPlayedGameRepositoryAdapter implements TopicPlayedGameReposito
     public int countByTopic(TopicIdentifier topicId) {
         return games.countByTopicId(topicId.value());
     }
-
-    @Override
-    @Transactional
-    public void deleteAll() {
-        games.deleteAllInBatch();
-    }
 }

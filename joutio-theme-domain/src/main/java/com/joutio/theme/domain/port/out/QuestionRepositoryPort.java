@@ -9,7 +9,6 @@ import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.query.EditorQuestion;
 import com.joutio.theme.domain.query.Question;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jmolecules.architecture.hexagonal.SecondaryPort;
@@ -21,8 +20,6 @@ public interface QuestionRepositoryPort {
     void save(Question question);
 
     Optional<Question> findById(QuestionIdentifier questionId);
-
-    List<Question> findAllById(Collection<QuestionIdentifier> questionIds);
 
     List<Question> findByTopic(TopicIdentifier topicId);
 

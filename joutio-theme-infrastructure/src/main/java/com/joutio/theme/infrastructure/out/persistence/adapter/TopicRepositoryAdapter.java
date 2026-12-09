@@ -22,7 +22,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -76,16 +75,6 @@ public class TopicRepositoryAdapter implements TopicRepositoryPort {
     @Transactional(readOnly = true)
     public Optional<Topic> findById(TopicIdentifier topicId) {
         return topics.findById(topicId.value()).map(TopicRepositoryAdapter::toTopic);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Topic> findAllById(Collection<TopicIdentifier> topicIds) {
-        List<String> ids = new ArrayList<>();
-        for (TopicIdentifier topicId : topicIds) {
-            ids.add(topicId.value());
-        }
-        return toTopics(topics.findAllById(ids));
     }
 
     @Override

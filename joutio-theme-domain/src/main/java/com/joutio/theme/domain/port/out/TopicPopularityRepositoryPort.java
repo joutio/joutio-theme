@@ -21,7 +21,4 @@ public interface TopicPopularityRepositoryPort {
     Map<TopicIdentifier, TopicPopularity> findAll(Collection<TopicIdentifier> topicIds);
 
     void delete(TopicIdentifier topicId);
-
-    /** Efface toutes les popularités (remise à zéro de la projection). */
-    void deleteAll();
 }

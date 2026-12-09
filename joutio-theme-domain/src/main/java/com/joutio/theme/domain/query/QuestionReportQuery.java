@@ -30,10 +30,6 @@ public sealed interface QuestionReportQuery {
      */
     record GetQuestionReportThreadQuery(String key) implements QuestionReportQuery {
 
-        public static String key(PlayerIdentifier viewerId, QuestionIdentifier questionId) {
-            return viewerId.value() + ":" + questionId.value();
-        }
-
         public PlayerIdentifier viewerId() {
             return new PlayerIdentifier(key.substring(0, key.indexOf(':')));
         }

@@ -21,6 +21,4 @@ public interface TopicFollowerRepositoryPort {
     List<TopicIdentifier> removeAllOf(PlayerIdentifier playerId);
 
     int countByTopic(TopicIdentifier topicId);
-
-    void deleteAll();
 }

@@ -45,12 +45,6 @@ public class TopicModerationRepositoryAdapter implements TopicModerationReposito
         moderations.deleteById(topicId.value());
     }
 
-    @Override
-    @Transactional
-    public void deleteAll() {
-        moderations.deleteAllInBatch();
-    }
-
     private static TopicModeration toModeration(TopicModerationJpaEntity entity) {
         return new TopicModeration(
                 new TopicIdentifier(entity.getTopicId()),

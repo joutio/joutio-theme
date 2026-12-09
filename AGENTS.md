@@ -54,8 +54,8 @@ aucun événement quand rien ne change. Les compteurs sont des projections.
     jusqu'à une réactivation explicite.
   - La suppression émet `QuestionDeletedEvent` et `markDeleted()` ; les snapshots des parties gardent leur contenu.
 - **`QuestionReportThreadAggregate`** : un fil par question (`QuestionReportThreadIdentifier.of(questionId)`), ses
-  signalements en `QuestionReportEntity` ; un seul `OPEN` par joueur. Il fige un snapshot de la version jouée
-  (`PLAYED`, sinon `CURRENT`). Faits : `QuestionReportedEvent`, `QuestionReportResolvedEvent`,
+  signalements en `QuestionReportEntity` ; un seul `OPEN` par joueur. Il fige le contenu de la question tel que le joueur l'a
+  joué (snapshot préparé par le BFF depuis la partie). Faits : `QuestionReportedEvent`, `QuestionReportResolvedEvent`,
   `QuestionReportDismissedEvent`.
 - **Suspension automatique** (`QuestionReportSuspensionPolicy`, `@DisallowReplay`) :
   - **3** signaleurs distincts, ouverts ou clos sans modification, sur `P7D` ;

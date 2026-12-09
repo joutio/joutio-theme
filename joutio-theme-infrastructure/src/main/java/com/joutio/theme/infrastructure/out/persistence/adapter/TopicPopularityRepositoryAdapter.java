@@ -66,12 +66,6 @@ public class TopicPopularityRepositoryAdapter implements TopicPopularityReposito
         popularities.deleteById(topicId.value());
     }
 
-    @Override
-    @Transactional
-    public void deleteAll() {
-        popularities.deleteAllInBatch();
-    }
-
     private static TopicPopularity toPopularity(TopicPopularityJpaEntity entity) {
         return new TopicPopularity(
                 new TopicIdentifier(entity.getTopicId()),
