@@ -1,3 +1,13 @@
+## [0.4.0](https://github.com/joutio/joutio-theme/compare/v0.3.1...v0.4.0) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+* **theme:** live query updates carry the query record; the read-only event types are removed.
+
+### Features
+
+* **theme:** emit the whole topic values to their live queries ([6837f17](https://github.com/joutio/joutio-theme/commit/6837f1703adc15a10b397691121291ced8df047c))
+
 ## [0.3.1](https://github.com/joutio/joutio-theme/compare/v0.3.0...v0.3.1) (2026-12-09)
 
 ### Bug Fixes
