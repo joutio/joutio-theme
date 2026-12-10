@@ -10,11 +10,11 @@ import java.util.List;
 /** Les lectures des sujets. */
 public sealed interface TopicQuery {
 
-    /** Le sujet ({@link Topic}), {@code null} s'il n'existe pas ; puis ses faits. */
+    /** Le sujet ({@link Topic}), {@code null} s'il n'existe pas ; puis sa valeur à chaque changement. */
     record GetTopicQuery(TopicIdentifier topicId) implements TopicQuery {
     }
 
-    /** La popularité du sujet ({@link TopicPopularity}), à zéro tant que rien n'est compté ; puis ses événements. */
+    /** La popularité du sujet ({@link TopicPopularity}), à zéro tant que rien n'est compté ; puis sa valeur à chaque changement. */
     record GetTopicPopularityQuery(TopicIdentifier topicId) implements TopicQuery {
     }
 

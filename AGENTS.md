@@ -80,22 +80,18 @@ aucun événement quand rien ne change. Les compteurs sont des projections.
 ## Lectures fournies (`joutio-theme-domain`)
 
 Records `@QueryModel` du paquet `query`. Le `@QueryHandler` renvoie le record tel qu'il est stocké (`version` =
-séquence de son agrégat, ou version de la ligne pour un compteur), `null` s'il n'existe pas ; la projection émet
-ensuite chaque fait en `EventEnvelope`.
+séquence de son agrégat, ou version de la ligne pour un compteur), `null` s'il n'existe pas ; la projection pousse
+ensuite le record entier à chaque changement, et termine la requête d'une ressource supprimée.
 
 - **Ressources** :
-  - `GetTopicQuery` → `Topic` (détails, statut, fermeture et motif, équipe `team: TopicTeam`, sérialisée en `{ joueur: rôle }`), puis
-    `TopicEvent` (suppression comprise) ;
-  - `GetTopicPopularityQuery` → `TopicPopularity { followers, games, approvedQuestions, freshAt }`, puis
-    `TopicPopularityUpdatedEvent` ;
-  - `GetTopicModerationQuery` → `TopicModeration { pendingQuestions, reportedQuestions, suspendedQuestions }`, puis
-    `TopicModerationUpdatedEvent` ;
-  - `GetQuestionQuery` → `Question`, puis `QuestionEvent` ;
+  - `GetTopicQuery` → `Topic` (détails, statut, fermeture et motif, équipe `team: TopicTeam`, sérialisée en `{ joueur: rôle }`) ;
+  - `GetTopicPopularityQuery` → `TopicPopularity { followers, games, approvedQuestions, freshAt }` ;
+  - `GetTopicModerationQuery` → `TopicModeration { pendingQuestions, reportedQuestions, suspendedQuestions }` ;
+  - `GetQuestionQuery` → `Question` (lecture simple, rien n'est poussé) ;
   - `GetQuestionReportThreadQuery("lecteur:question")` → `QuestionReportThread` (signalements `TeamQuestionReport`,
-    sans signalant), puis `QuestionReportEvent`. Réservée au créateur et aux administrateurs du sujet ;
+    sans signalant). Réservée au créateur et aux administrateurs du sujet ;
   - listes lues une fois : `GetTopicsByMemberQuery` → `List<Topic>`, `GetReportedQuestionsQuery(viewerId, topicId)`
     → `List<ReportedQuestion>` (100 au plus, signalée le plus récemment d'abord).
-  - Fuite connue, laissée pour l'ouverture publique : les faits de signalement émis à l'équipe portent le signalant.
 - **Tirage** : `GetRandomApprovedQuestionsQuery(topicId, count, languages, difficulties, excludedQuestionIds)`
   (matchmaking). Une question doit avoir un contenu dans **toutes** les langues demandées ; difficulté et exclusions ne
   règlent que l'ordre (jamais jouée, puis difficulté cible, puis inconnue, puis le reste, au hasard à chaque rang).

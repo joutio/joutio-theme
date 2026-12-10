@@ -58,13 +58,13 @@ public class TopicCountsProjection {
     @Transactional
     public void on(QuestionEvent event, @Timestamp Instant at) {
         counts.refreshPopularity(event.topicId(), at, false);
-        counts.refreshModeration(event.topicId(), at);
+        counts.refreshModeration(event.topicId());
     }
 
     @EventHandler
     @Transactional
     public void on(QuestionReportEvent event, @Timestamp Instant at) {
-        counts.refreshModeration(event.topicId(), at);
+        counts.refreshModeration(event.topicId());
     }
 
     @EventHandler

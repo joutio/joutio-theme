@@ -127,7 +127,7 @@ public class AccountDeletionHandler {
         }
         for (TopicIdentifier topicId : affectedTopicIds) {
             counts.refreshPopularity(topicId, at, false);
-            counts.refreshModeration(topicId, at);
+            counts.refreshModeration(topicId);
             unpublishIfUnplayable(topicId, at);
         }
         eventStore.eraseAggregates(List.copyOf(erased));

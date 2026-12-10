@@ -26,7 +26,7 @@ public sealed interface QuestionReportQuery {
 
     /**
      * Le fil des signalements d'une question ({@link QuestionReportThread}) pour un lecteur, clé
-     * {@code lecteur:question}, puis ses faits. Réservée au créateur et aux administrateurs du sujet.
+     * {@code lecteur:question}, puis sa valeur à chaque changement. Réservée au créateur et aux administrateurs du sujet.
      */
     record GetQuestionReportThreadQuery(String key) implements QuestionReportQuery {
 

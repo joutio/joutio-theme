@@ -18,8 +18,7 @@ import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 
 /**
- * Un sujet, servi par {@code GetTopicQuery} puis tenu à jour par ses {@link TopicEvent} : la projection et le client
- * appliquent les mêmes faits ({@link #apply}). Modèle de lecture : c'est {@code TopicAggregate} qui décide.
+ * Un sujet, servi par {@code GetTopicQuery} et poussé entier à chaque changement : la projection y applique les {@link TopicEvent}. Modèle de lecture : c'est {@code TopicAggregate} qui décide.
  *
  * @param closed       fermé par la modération : brouillon dont la publication est bloquée jusqu'à la réouverture
  * @param closedReason motif de la fermeture, communiqué au créateur (DSA art. 17)
