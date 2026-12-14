@@ -16,7 +16,8 @@ public record TopicPermissions(
         boolean canContribute,
         boolean canManage,
         boolean canManageTeam,
-        boolean canAddMembers) implements ValueObject {
+        boolean canAddMembers
+) implements ValueObject {
 
     public static TopicPermissions forMember(@Nullable TopicTeamRole role, boolean premium) {
         boolean owner = role == TopicTeamRole.CREATOR;

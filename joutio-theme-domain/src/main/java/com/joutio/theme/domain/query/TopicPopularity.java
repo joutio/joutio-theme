@@ -18,8 +18,12 @@ import java.time.Instant;
  * @param version           version de la ligne, -1 avant le premier fait compté
  */
 @QueryModel
-public record TopicPopularity(TopicIdentifier topicId, int followers, int games, int approvedQuestions,
-                              @Nullable Instant freshAt, long version) {
+public record TopicPopularity(TopicIdentifier topicId,
+                              int followers,
+                              int games,
+                              int approvedQuestions,
+                              @Nullable Instant freshAt,
+                              long version) {
 
     /** Un sujet dont rien n'est encore compté. */
     public static TopicPopularity empty(TopicIdentifier topicId) {
