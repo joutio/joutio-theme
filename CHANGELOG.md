@@ -1,3 +1,9 @@
+## [0.4.2](https://github.com/joutio/joutio-theme/compare/v0.4.1...v0.4.2) (2026-12-15)
+
+### Bug Fixes
+
+* **deps:** bump joutio-parent to 0.8.0 ([5af222b](https://github.com/joutio/joutio-theme/commit/5af222bec5199383f58afb735a5ebd9833a53e0d))
+
 ## [0.4.1](https://github.com/joutio/joutio-theme/compare/v0.4.0...v0.4.1) (2026-12-14)
 
 ### Bug Fixes
