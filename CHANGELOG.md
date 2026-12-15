@@ -1,3 +1,9 @@
+## [0.4.3](https://github.com/joutio/joutio-theme/compare/v0.4.2...v0.4.3) (2026-12-15)
+
+### Bug Fixes
+
+* **deps:** pin the published domain contracts ([140f8ee](https://github.com/joutio/joutio-theme/commit/140f8ee770bfd4904de063b91d01df3a66f10015))
+
 ## [0.4.2](https://github.com/joutio/joutio-theme/compare/v0.4.1...v0.4.2) (2026-12-15)
 
 ### Bug Fixes
