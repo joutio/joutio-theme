@@ -1,3 +1,9 @@
+## [0.5.1](https://github.com/joutio/joutio-theme/compare/v0.5.0...v0.5.1) (2026-12-23)
+
+### Bug Fixes
+
+* **deps:** pin the final domain releases ([5dc02e4](https://github.com/joutio/joutio-theme/commit/5dc02e46eddd8eeacb21fe738ac185aae7b1cea5))
+
 ## [0.5.0](https://github.com/joutio/joutio-theme/compare/v0.4.4...v0.5.0) (2026-12-23)
 
 ### ⚠ BREAKING CHANGES
