@@ -3,6 +3,8 @@ package com.joutio.theme.application.projection;
 import com.joutio.game.domain.event.GameEvent;
 import com.joutio.game.domain.model.PlayerType;
 import com.joutio.microservice.core.domain.constant.JoutioConstants;
+import com.joutio.theme.application.port.out.QuestionAnswerRecordPort;
+import com.joutio.theme.application.port.out.QuestionAnswerStatsRepositoryPort;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.identifier.GameIdentifier;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
@@ -10,8 +12,6 @@ import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.model.QuestionAnswerStats;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionRules;
-import com.joutio.theme.domain.port.out.QuestionAnswerRecordPort;
-import com.joutio.theme.domain.port.out.QuestionAnswerStatsRepositoryPort;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
@@ -67,7 +67,6 @@ public class QuestionDifficultyProjection {
         QuestionDifficulty difficulty = QuestionRules.difficultyFor(updated.correctCount(), updated.answerCount());
         commands.send(new QuestionCommand.UpdateQuestionDifficultyCommand(
                 questionId,
-                difficulty,
-                event.answeredAt()));
+                difficulty));
     }
 }

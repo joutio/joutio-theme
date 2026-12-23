@@ -22,7 +22,7 @@ topic:
       PLATINE: "Dunder Mifflin Executive"
       EMERAUDE: "Branch Director"
       DIAMANT: "Scranton Legend"
-  imageUrl: wikipedia/television/Downtown_Scranton.jpg
+  bannerUrl: wikipedia/television/Downtown_Scranton.jpg
   pictogramUrl: pictogrammes/the-office.svg
 questions:
   - text: "Quelle ville a pour symbole l'enseigne « Electric City » ?"

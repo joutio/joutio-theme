@@ -233,7 +233,7 @@ class SeedDataLoaderTest {
     void resolvesRelativeImageUrlsWithConfiguredBase(@TempDir Path tempDir) throws IOException {
         TopicSeedDefinition definition = loader.load(writeYaml(tempDir, yamlWithRelativeImages()));
 
-        assertThat(definition.imageUrl()).isEqualTo(new MediaUrl(IMAGE_BASE_URL + "wikipedia/general/cover.jpg"));
+        assertThat(definition.bannerUrl()).isEqualTo(new MediaUrl(IMAGE_BASE_URL + "wikipedia/general/cover.jpg"));
         assertThat(definition.questions()).extracting(QuestionSeedDefinition::imageUrl)
                 .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 7)
                         .mapToObj(i -> new MediaUrl(IMAGE_BASE_URL + "wikipedia/general/image-" + i + ".png"))
@@ -255,7 +255,7 @@ class SeedDataLoaderTest {
                   names:
                     fr: "X"
                   category: GENERAL
-                  imageUrl: wikipedia/general/cover.jpg
+                  bannerUrl: wikipedia/general/cover.jpg
                 questions:
                 """);
         for (int i = 1; i <= 7; i++) {

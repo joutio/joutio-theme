@@ -105,4 +105,18 @@ public final class QuestionProblems {
                     Map.of());
         }
     }
+
+    /**
+     * Le sujet a atteint le plafond de questions du plan de son créateur ({@code limit}) ; {@code premiumLimit} : celui
+     * de Premium.
+     */
+    public static class QuestionQuotaExceededProblem extends TopicProblem {
+        public QuestionQuotaExceededProblem(String topicId, int limit, int premiumLimit) {
+            super(topicId, "urn:joutio:question:quotaExceeded",
+                    ProblemCategory.BUSINESS_QUOTA_EXCEEDED,
+                    "Question quota exceeded",
+                    "The topic has reached the maximum number of questions",
+                    Map.of("limit", limit, "premiumLimit", premiumLimit));
+        }
+    }
 }

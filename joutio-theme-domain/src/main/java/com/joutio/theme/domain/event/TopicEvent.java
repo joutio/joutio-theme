@@ -32,7 +32,7 @@ public sealed interface TopicEvent extends DomainEvent {
             TopicNames names,
             TopicDescriptions descriptions,
             TopicCategory category,
-            @Nullable MediaUrl imageUrl,
+            @Nullable MediaUrl bannerUrl,
             @Nullable MediaUrl pictogramUrl,
             TopicTitles titles,
             boolean official,
@@ -59,13 +59,6 @@ public sealed interface TopicEvent extends DomainEvent {
     record TopicCategoryUpdatedEvent(
             TopicIdentifier topicId,
             TopicCategory category,
-            PlayerIdentifier updatedBy,
-            Instant updatedAt) implements TopicEvent {
-    }
-
-    record TopicImageUpdatedEvent(
-            TopicIdentifier topicId,
-            @Nullable MediaUrl imageUrl,
             PlayerIdentifier updatedBy,
             Instant updatedAt) implements TopicEvent {
     }

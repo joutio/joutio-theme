@@ -1,9 +1,9 @@
 package com.joutio.theme.application.service;
 
+import com.joutio.theme.application.port.out.QuestionReportCountRepositoryPort;
+import com.joutio.theme.application.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.port.out.QuestionReportCountRepositoryPort;
-import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.query.QuestionReport;
 import com.joutio.theme.domain.query.QuestionReportCount;
 import org.jmolecules.ddd.annotation.Service;

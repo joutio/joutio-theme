@@ -1,6 +1,7 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.application.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.identifier.GameIdentifier;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
@@ -11,7 +12,6 @@ import com.joutio.theme.domain.model.QuestionReportReason;
 import com.joutio.theme.domain.model.QuestionReportReasons;
 import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.ReportComment;
-import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
 import com.joutio.theme.domain.query.QuestionReport;
 import com.joutio.theme.infrastructure.out.persistence.entity.QuestionReportJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.repository.QuestionReportJpaRepository;

@@ -1,5 +1,9 @@
 package com.joutio.theme.application.policy;
 
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.application.port.out.PlayableQuestionsPort;
+import com.joutio.theme.application.port.out.QuestionReportRepositoryPort;
+import com.joutio.theme.application.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.command.QuestionReportCommand;
 import com.joutio.theme.domain.command.TopicCommand;
 import com.joutio.theme.domain.event.QuestionEvent;
@@ -7,12 +11,8 @@ import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.ModerationNote;
 import com.joutio.theme.domain.model.PlayableQuestions;
 import com.joutio.theme.domain.model.QuestionReportStatus;
-import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicUnpublishReason;
-import com.joutio.theme.domain.port.out.PlayableQuestionsPort;
-import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.query.QuestionReport;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.config.ProcessingGroup;
@@ -20,8 +20,6 @@ import org.axonframework.eventhandling.DisallowReplay;
 import org.axonframework.eventhandling.EventHandler;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-
-import java.time.Instant;
 
 /**
  * Sous {@link PlayableQuestions#MINIMUM} questions jouables, un sujet publié est dépublié
@@ -52,28 +50,27 @@ public class TopicAvailabilityPolicy {
 
     @EventHandler
     public void on(QuestionEvent.QuestionSuspendedEvent event) {
-        check(event.topicId(), event.suspendedAt());
+        check(event.topicId());
     }
 
     @EventHandler
     public void on(QuestionEvent.QuestionArchivedEvent event) {
-        check(event.topicId(), event.archivedAt());
+        check(event.topicId());
     }
 
     @EventHandler
     public void on(QuestionEvent.QuestionDeletedEvent event) {
-        check(event.topicId(), event.deletedAt());
+        check(event.topicId());
         for (QuestionReport report : reports.findByQuestionAndStatus(event.questionId(), QuestionReportStatus.OPEN)) {
             commands.send(new QuestionReportCommand.ResolveQuestionReportCommand(
                     report.threadId(),
                     report.reportId(),
-                    Requester.system(),
-                    new ModerationNote("QUESTION_DELETED"),
-                    event.deletedAt()));
+                    PlayerIdentifier.system(),
+                    new ModerationNote("QUESTION_DELETED")));
         }
     }
 
-    private void check(TopicIdentifier topicId, Instant at) {
+    private void check(TopicIdentifier topicId) {
         boolean published = topics.findById(topicId)
                 .map(topic -> topic.status() == TopicStatus.PUBLISHED)
                 .orElse(false);
@@ -83,9 +80,8 @@ public class TopicAvailabilityPolicy {
         if (!playableQuestions.count(topicId).enough()) {
             commands.send(new TopicCommand.UnpublishTopicCommand(
                     topicId,
-                    Requester.system(),
-                    TopicUnpublishReason.NOT_ENOUGH_QUESTIONS,
-                    at));
+                    PlayerIdentifier.system(),
+                    TopicUnpublishReason.NOT_ENOUGH_QUESTIONS));
         }
     }
 }

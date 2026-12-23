@@ -1,9 +1,9 @@
 package com.joutio.theme.application.policy;
 
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.application.port.out.QuestionRepositoryPort;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.event.TopicEvent;
-import com.joutio.theme.domain.model.Requester;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
 import com.joutio.theme.domain.query.Question;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.config.ProcessingGroup;
@@ -33,8 +33,7 @@ public class TopicDeletionPolicy {
         for (Question question : questions.findByTopic(event.topicId())) {
             commands.send(new QuestionCommand.DeleteQuestionCommand(
                     question.questionId(),
-                    Requester.system(),
-                    event.deletedAt()));
+                    PlayerIdentifier.system()));
         }
     }
 }

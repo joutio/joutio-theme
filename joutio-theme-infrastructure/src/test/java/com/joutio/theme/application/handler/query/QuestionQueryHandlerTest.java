@@ -1,23 +1,23 @@
 package com.joutio.theme.application.handler.query;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.application.port.out.QuestionReportCountRepositoryPort;
+import com.joutio.theme.application.port.out.QuestionReportRepositoryPort;
+import com.joutio.theme.application.port.out.QuestionRepositoryPort;
+import com.joutio.theme.application.port.out.TopicRepositoryPort;
+import com.joutio.theme.application.service.WorkshopViews;
 import com.joutio.theme.domain.exception.TopicProblems;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.model.QuestionChoice;
 import com.joutio.theme.domain.model.QuestionAnswers;
+import com.joutio.theme.domain.model.QuestionChoice;
 import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionContents;
-import com.joutio.theme.domain.model.QuestionText;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionStatus;
+import com.joutio.theme.domain.model.QuestionText;
 import com.joutio.theme.domain.model.TopicStatus;
-import com.joutio.theme.domain.port.out.QuestionReportCountRepositoryPort;
-import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.query.Question;
-import com.joutio.theme.domain.query.QuestionLanguageCoverage;
 import com.joutio.theme.domain.query.QuestionQuery;
 import com.joutio.theme.domain.query.Topic;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +41,8 @@ class QuestionQueryHandlerTest {
     private final QuestionRepositoryPort questions = mock(QuestionRepositoryPort.class);
     private final TopicRepositoryPort topics = mock(TopicRepositoryPort.class);
     private final QuestionQueryHandler handler = new QuestionQueryHandler(questions, topics,
-            mock(QuestionReportRepositoryPort.class), mock(QuestionReportCountRepositoryPort.class));
+            mock(QuestionReportRepositoryPort.class), mock(QuestionReportCountRepositoryPort.class),
+            mock(WorkshopViews.class));
 
     @BeforeEach
     void publishedTopic() {
@@ -85,21 +86,6 @@ class QuestionQueryHandlerTest {
 
         assertThatThrownBy(() -> handler.handle(draw(1, Set.of(), Set.of(Language.FR))))
                 .isInstanceOf(TopicProblems.TopicUnavailableProblem.class);
-    }
-
-    @Test
-    void coverage_countsEachLanguageCombination() {
-        when(questions.findByTopicAndStatus(TOPIC, QuestionStatus.APPROVED)).thenReturn(List.of(
-                question("fr-only", null, Language.FR),
-                question("both", null, Language.FR, Language.EN)));
-
-        List<QuestionLanguageCoverage> coverage =
-                handler.handle(new QuestionQuery.GetTopicLanguageCoverageQuery(TOPIC));
-
-        assertThat(coverage).contains(
-                new QuestionLanguageCoverage(Set.of(Language.FR), 2),
-                new QuestionLanguageCoverage(Set.of(Language.EN), 1),
-                new QuestionLanguageCoverage(Set.of(Language.FR, Language.EN), 1));
     }
 
     private static QuestionQuery.GetRandomApprovedQuestionsQuery draw(int count, Set<QuestionIdentifier> excluded,

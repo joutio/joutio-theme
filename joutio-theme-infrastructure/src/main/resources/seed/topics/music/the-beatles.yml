@@ -5,7 +5,7 @@ topic:
     en: "The Beatles"
   description: "Le groupe The Beatles : John, Paul, George et Ringo, albums studio, chansons cultes, tournées, influences et héritage pop."
   category: MUSIC
-  imageUrl: wikipedia/music/Abbey_Road_zebra_crossing,_24-11-2015.jpg
+  bannerUrl: wikipedia/music/Abbey_Road_zebra_crossing,_24-11-2015.jpg
   titles:
     fr:
       FER: "Fan de la Caverne"

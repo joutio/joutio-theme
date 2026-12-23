@@ -5,7 +5,7 @@ topic:
     en: "French Rap"
   description: "Le rap français des années 90 à aujourd'hui : artistes et groupes, albums marquants, tubes, labels, scènes régionales et clashs cultes."
   category: MUSIC
-  imageUrl: wikipedia/music/Graffiti_aan_de_Plaswijckweg_in_Gouda.jpg
+  bannerUrl: wikipedia/music/Graffiti_aan_de_Plaswijckweg_in_Gouda.jpg
   titles:
     fr:
       FER: "Rimeur de chambre"

@@ -5,7 +5,7 @@ topic:
     en: "2000s"
   description: "La décennie 2000 : tubes et artistes, films et sagas, séries, jeux vidéo et consoles, technologies (iPod, MSN, débuts du smartphone), mode et phénomènes cultes."
   category: ENTERTAINMENT
-  imageUrl: wikipedia/entertainment/Nokia_3310_(38332662881).jpg
+  bannerUrl: wikipedia/entertainment/Nokia_3310_(38332662881).jpg
   titles:
     fr:
       FER: "Brancheur de modem 56k"

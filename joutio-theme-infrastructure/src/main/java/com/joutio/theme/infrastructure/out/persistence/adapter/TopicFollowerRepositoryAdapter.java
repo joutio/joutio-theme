@@ -1,8 +1,8 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
+import com.joutio.theme.application.port.out.TopicFollowerRepositoryPort;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.port.out.TopicFollowerRepositoryPort;
 import com.joutio.theme.infrastructure.out.persistence.entity.TopicFollowerJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.entity.TopicFollowerKey;
 import com.joutio.theme.infrastructure.out.persistence.repository.TopicFollowerJpaRepository;

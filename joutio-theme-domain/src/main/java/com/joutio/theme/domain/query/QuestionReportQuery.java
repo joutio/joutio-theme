@@ -25,17 +25,10 @@ public sealed interface QuestionReportQuery {
     }
 
     /**
-     * Le fil des signalements d'une question ({@link QuestionReportThread}) pour un lecteur, clé
-     * {@code lecteur:question}, puis sa valeur à chaque changement. Réservée au créateur et aux administrateurs du sujet.
+     * Le fil des signalements d'une question ({@link QuestionReportThread}), {@code null} sans signalement. Réservée
+     * aux gestionnaires du sujet.
      */
-    record GetQuestionReportThreadQuery(String key) implements QuestionReportQuery {
-
-        public PlayerIdentifier viewerId() {
-            return new PlayerIdentifier(key.substring(0, key.indexOf(':')));
-        }
-
-        public QuestionIdentifier questionId() {
-            return new QuestionIdentifier(key.substring(key.indexOf(':') + 1));
-        }
+    record GetQuestionReportThreadQuery(PlayerIdentifier viewerId, QuestionIdentifier questionId)
+            implements QuestionReportQuery {
     }
 }

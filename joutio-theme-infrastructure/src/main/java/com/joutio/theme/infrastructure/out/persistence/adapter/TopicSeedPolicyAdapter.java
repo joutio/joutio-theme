@@ -1,7 +1,7 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
+import com.joutio.theme.application.port.out.TopicSeedPolicyPort;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.port.out.TopicSeedPolicyPort;
 import com.joutio.theme.infrastructure.out.persistence.entity.TopicSeedLockJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.repository.TopicSeedLockJpaRepository;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;

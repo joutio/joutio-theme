@@ -1,7 +1,7 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
+import com.joutio.theme.application.port.out.TopicModerationRepositoryPort;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.port.out.TopicModerationRepositoryPort;
 import com.joutio.theme.domain.query.TopicModeration;
 import com.joutio.theme.infrastructure.out.persistence.entity.TopicModerationJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.repository.TopicModerationJpaRepository;

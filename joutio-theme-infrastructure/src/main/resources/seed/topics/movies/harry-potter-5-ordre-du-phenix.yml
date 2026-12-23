@@ -22,7 +22,7 @@ topic:
       PLATINE: "Department Fighter"
       EMERAUDE: "Prophecy Bearer"
       DIAMANT: "Vanquisher of Voldemort"
-  imageUrl: wikipedia/movies/The_Cloisters_at_Gloucester_Cathedral.jpg
+  bannerUrl: wikipedia/movies/The_Cloisters_at_Gloucester_Cathedral.jpg
   pictogramUrl: pictogrammes/harry-potter-5-ordre-du-phenix.svg
 questions:
   - text: "Qui incarne Harry Potter dans L'Ordre du Phénix ?"

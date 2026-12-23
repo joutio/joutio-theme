@@ -5,7 +5,7 @@ topic:
     en: "Super Mario"
   description: "La licence Super Mario : épisodes de plateforme, mondes, power-ups, ennemis (Goomba, Bowser), alliés, spin-offs (Kart, Party) et évolutions de la série."
   category: GAMES
-  imageUrl: wikipedia/games/Mario_and_Luigi_at_Super_Nintendo_World.jpg
+  bannerUrl: wikipedia/games/Mario_and_Luigi_at_Super_Nintendo_World.jpg
   titles:
     fr:
       FER: "Goomba de service"

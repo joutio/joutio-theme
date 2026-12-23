@@ -5,7 +5,7 @@ topic:
     en: "General Knowledge"
   description: "Géographie, sciences, arts, sport et société : un mélange de questions variées pour tester votre culture générale sur tous les sujets."
   category: GENERAL
-  imageUrl: wikipedia/general/Darton_&_Co._-_Dartons_pocket_globe_-_Whipple_Wh.0076.jpg
+  bannerUrl: wikipedia/general/Darton_&_Co._-_Dartons_pocket_globe_-_Whipple_Wh.0076.jpg
   titles:
     fr:
       FER: "Curieux du dimanche"

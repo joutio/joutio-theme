@@ -5,7 +5,7 @@ topic:
     en: "Football Legends"
   description: "Les légendes du football : Pelé, Maradona, Cruyff, Zidane, Ronaldo, Messi, clubs, palmarès, Ballons d'or et gestes mythiques."
   category: SPORTS
-  imageUrl: wikipedia/sports/Pele_1960.jpg
+  bannerUrl: wikipedia/sports/Pele_1960.jpg
   titles:
     fr:
       FER: "Banc de touche"

@@ -41,7 +41,8 @@ public class TopicCardJpaEntity {
     @Column(name = "name_fr")
     private String nameFr;
 
-    @Searchable(type = FieldType.STRING, alias = "name")
+    /** Les noms normalisés ({@code TextQuery.normalize}), parcourus par la saisie libre d'une recherche. */
+    @Searchable(type = FieldType.STRING, text = true)
     @Column(name = "search_text")
     private String searchText;
 
@@ -56,9 +57,6 @@ public class TopicCardJpaEntity {
     @Searchable(type = FieldType.STRING)
     @Column(name = "creator_id")
     private String creatorId;
-
-    @Column(name = "image_url")
-    private String imageUrl;
 
     @Column(name = "banner_url")
     private String bannerUrl;

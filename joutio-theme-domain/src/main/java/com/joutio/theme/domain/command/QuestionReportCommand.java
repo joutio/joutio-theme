@@ -6,17 +6,13 @@ import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportIdentifier;
 import com.joutio.theme.domain.identifier.QuestionReportThreadIdentifier;
-import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.ModerationNote;
+import com.joutio.theme.domain.model.QuestionReportOutcome;
 import com.joutio.theme.domain.model.QuestionReportReasons;
-import com.joutio.theme.domain.model.QuestionReportSnapshot;
 import com.joutio.theme.domain.model.ReportComment;
-import com.joutio.theme.domain.model.Requester;
 import org.axonframework.modelling.command.TargetAggregateIdentifier;
 import org.jmolecules.architecture.cqrs.Command;
 import org.jspecify.annotations.Nullable;
-
-import java.time.Instant;
 
 /** Commandes du fil des signalements d'une question ({@code QuestionReportThreadAggregate}). */
 public sealed interface QuestionReportCommand {
@@ -25,23 +21,19 @@ public sealed interface QuestionReportCommand {
 
     /**
      * Dépose un signalement sur le fil de la question. Idempotente : si le joueur a déjà un signalement ouvert sur la
-     * question, aucun fait n'est émis et l'identifiant existant est rendu.
-     *
-     * @param topicCreatorId créateur du sujet, figé pour que notification le prévienne sans lecture
+     * question, aucun fait n'est émis et l'identifiant existant est rendu. La commande ne porte que l'intention du
+     * joueur : la question, son sujet et la partie sont lus côté commande par le fil, qui juge que le signalant a joué
+     * la question dans cette partie terminée.
      */
     @Command
     record ReportQuestionCommand(
             @TargetAggregateIdentifier QuestionReportThreadIdentifier threadId,
             QuestionIdentifier questionId,
-            TopicIdentifier topicId,
-            PlayerIdentifier topicCreatorId,
             PlayerIdentifier reporterId,
-            @Nullable GameIdentifier gameId,
+            GameIdentifier gameId,
             QuestionReportReasons reasons,
             @Nullable ReportComment comment,
-            Language language,
-            QuestionReportSnapshot snapshot,
-            Instant reportedAt) implements QuestionReportCommand {
+            Language language) implements QuestionReportCommand {
     }
 
     /**
@@ -52,18 +44,20 @@ public sealed interface QuestionReportCommand {
     record ResolveQuestionReportCommand(
             @TargetAggregateIdentifier QuestionReportThreadIdentifier threadId,
             QuestionReportIdentifier reportId,
-            Requester requester,
-            @Nullable ModerationNote note,
-            Instant resolvedAt) implements QuestionReportCommand {
+            PlayerIdentifier requesterId,
+            @Nullable ModerationNote note) implements QuestionReportCommand {
     }
 
-    /** Clôt un signalement sans modifier la question ; mêmes droits que {@link ResolveQuestionReportCommand}. */
+
+    /**
+     * Clôt tous les signalements ouverts de la question avec la même issue (gestionnaire du sujet, ou administrateur
+     * de Joutio) : un fait par signalement ouvert, aucun s'il n'y en a pas.
+     */
     @Command
-    record DismissQuestionReportCommand(
+    record CloseOpenQuestionReportsCommand(
             @TargetAggregateIdentifier QuestionReportThreadIdentifier threadId,
-            QuestionReportIdentifier reportId,
-            Requester requester,
-            @Nullable ModerationNote note,
-            Instant dismissedAt) implements QuestionReportCommand {
+            PlayerIdentifier requesterId,
+            QuestionReportOutcome outcome,
+            @Nullable ModerationNote note) implements QuestionReportCommand {
     }
 }

@@ -13,4 +13,4 @@ Les images du seed et leurs crédits (auteur + licence) vivent désormais dans l
   `scripts/crest-theme.py` — fair use assumé, ils ne sont pas réutilisables hors de l'app.
 
 Les YAML `topics/` référencent les images en chemins relatifs
-(`imageUrl: wikipedia/<categorie>/<fichier>`), résolus par `app.seed-data.image-base-url`.
+(`bannerUrl` du sujet, `imageUrl` d'une question : `wikipedia/<categorie>/<fichier>`), résolus par `app.seed-data.image-base-url`.

@@ -1,20 +1,21 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
+import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.microservice.core.infrastructure.adapter.AnnotationSearchableEntity;
 import com.joutio.microservice.core.infrastructure.adapter.JpaSearchAdapter;
 import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
 import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.theme.application.port.out.PlayableQuestionsPort;
+import com.joutio.theme.application.port.out.QuestionRepositoryPort;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.theme.domain.model.PlayableQuestions;
 import com.joutio.theme.domain.model.QuestionChoice;
+import com.joutio.theme.domain.model.QuestionContents;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
-import com.joutio.theme.domain.port.out.PlayableQuestionsPort;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
 import com.joutio.theme.domain.query.EditorQuestion;
 import com.joutio.theme.domain.query.Question;
 import com.joutio.theme.domain.query.QuestionReportCount;
@@ -28,9 +29,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 @Component
@@ -38,9 +38,11 @@ import java.util.Optional;
 public class QuestionRepositoryAdapter implements QuestionRepositoryPort, PlayableQuestionsPort {
 
     private final QuestionJpaRepository questions;
+    private final QuestionEditorJpaRepository editorQuestions;
     private final JpaSearchAdapter<QuestionEditorJpaEntity> editorSearch;
 
     public QuestionRepositoryAdapter(QuestionJpaRepository questions, QuestionEditorJpaRepository editorQuestions) {
+        this.editorQuestions = editorQuestions;
         this.questions = questions;
         this.editorSearch = new JpaSearchAdapter<>(editorQuestions,
                 new AnnotationSearchableEntity(QuestionEditorJpaEntity.class));
@@ -55,6 +57,8 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort, Playab
         entity.setTopicId(question.topicId().value());
         entity.setContents(QuestionContentMapping.toJson(question.contents()));
         entity.setSearchText(QuestionContentMapping.searchText(question.contents()));
+        entity.setTextFr(QuestionContentMapping.frenchSortKey(question.contents()));
+        entity.setTranslated(question.contents().in(Language.EN) != null);
         entity.setImageUrl(MediaUrlMapping.toColumn(question.imageUrl()));
         entity.setCorrectAnswer(question.correctAnswer().name());
         entity.setStatus(question.status().name());
@@ -99,17 +103,23 @@ public class QuestionRepositoryAdapter implements QuestionRepositoryPort, Playab
     @Override
     @Transactional(readOnly = true)
     public PlayableQuestions count(TopicIdentifier topicId) {
-        Map<Language, Integer> perLanguage = new EnumMap<>(Language.class);
+        List<QuestionContents> approved = new ArrayList<>();
         for (Question question : findByTopicAndStatus(topicId, QuestionStatus.APPROVED)) {
-            for (Language language : question.contents().languages()) {
-                perLanguage.merge(language, 1, Integer::sum);
-            }
+            approved.add(question.contents());
         }
-        int best = 0;
-        for (int count : perLanguage.values()) {
-            best = Math.max(best, count);
-        }
-        return new PlayableQuestions(best);
+        return PlayableQuestions.among(approved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countByTopicAndStatusIn(TopicIdentifier topicId, Collection<QuestionStatus> statuses) {
+        return questions.countByTopicIdAndStatusIn(topicId.value(), statuses.stream().map(Enum::name).toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<EditorQuestion> findEditorQuestion(QuestionIdentifier questionId) {
+        return editorQuestions.findById(questionId.value()).map(QuestionRepositoryAdapter::toEditorQuestion);
     }
 
     @Override

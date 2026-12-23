@@ -1,7 +1,7 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
+import com.joutio.theme.application.port.out.TopicPopularityRepositoryPort;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.port.out.TopicPopularityRepositoryPort;
 import com.joutio.theme.domain.query.TopicPopularity;
 import com.joutio.theme.infrastructure.out.persistence.entity.TopicPopularityJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.repository.TopicPopularityJpaRepository;

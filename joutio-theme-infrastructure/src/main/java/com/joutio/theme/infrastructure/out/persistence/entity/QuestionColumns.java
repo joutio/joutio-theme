@@ -34,10 +34,20 @@ public abstract class QuestionColumns {
     @Column(name = "contents", nullable = false, columnDefinition = "jsonb")
     private List<QuestionContentJson> contents = new ArrayList<>();
 
-    /** Les énoncés normalisés ({@code SearchText}) : recherche insensible aux accents et à la casse. */
-    @Searchable(type = FieldType.STRING, alias = "text")
+    /** Les énoncés normalisés ({@code TextQuery.normalize}), parcourus par la saisie libre d'une recherche. */
+    @Searchable(type = FieldType.STRING, text = true)
     @Column(name = "search_text", nullable = false, columnDefinition = "text")
     private String searchText;
+
+    /** L'énoncé français normalisé ({@code TextQuery.normalize}) : clé du tri alphabétique. */
+    @Searchable(type = FieldType.STRING)
+    @Column(name = "text_fr", nullable = false, columnDefinition = "text")
+    private String textFr;
+
+    /** Un contenu anglais existe. */
+    @Searchable(type = FieldType.BOOLEAN)
+    @Column(name = "translated", nullable = false)
+    private boolean translated;
 
     @Column(name = "image_url", length = 1024)
     private String imageUrl;

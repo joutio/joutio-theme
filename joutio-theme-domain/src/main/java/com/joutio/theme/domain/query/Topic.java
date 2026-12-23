@@ -22,6 +22,7 @@ import java.time.Instant;
  *
  * @param closed       fermé par la modération : brouillon dont la publication est bloquée jusqu'à la réouverture
  * @param closedReason motif de la fermeture, communiqué au créateur (DSA art. 17)
+ * @param bannerUrl    l'image du sujet : grandes cartes, écran du sujet, vignettes
  * @param team         l'équipe, créateur compris
  * @param version      séquence du dernier fait appliqué
  */
@@ -35,7 +36,6 @@ public record Topic(
         TopicStatus status,
         PlayerIdentifier creatorId,
         PlayerIdentifier updatedBy,
-        @Nullable MediaUrl imageUrl,
         @Nullable MediaUrl bannerUrl,
         @Nullable MediaUrl pictogramUrl,
         TopicTitles titles,
@@ -58,7 +58,7 @@ public record Topic(
                 .status(TopicStatus.DRAFT)
                 .creatorId(event.creatorId())
                 .updatedBy(event.creatorId())
-                .imageUrl(event.imageUrl())
+                .bannerUrl(event.bannerUrl())
                 .pictogramUrl(event.pictogramUrl())
                 .titles(event.titles())
                 .createdAt(event.createdAt())
@@ -86,11 +86,6 @@ public record Topic(
                     .build();
             case TopicEvent.TopicCategoryUpdatedEvent updated -> next
                     .category(updated.category())
-                    .updatedBy(updated.updatedBy())
-                    .updatedAt(updated.updatedAt())
-                    .build();
-            case TopicEvent.TopicImageUpdatedEvent updated -> next
-                    .imageUrl(updated.imageUrl())
                     .updatedBy(updated.updatedBy())
                     .updatedAt(updated.updatedAt())
                     .build();

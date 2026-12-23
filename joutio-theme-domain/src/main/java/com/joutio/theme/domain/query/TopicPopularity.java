@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 
 /**
- * La popularité d'un sujet, read model sans agrégat tenu par {@code TopicPopularityProjection} : ce que la fiche et
+ * La popularité d'un sujet, read model sans agrégat tenu par {@code TopicCountsProjection} : ce que la fiche et
  * les cartes affichent, et ce qui trie le catalogue.
  *
  * @param followers         joueurs qui suivent le sujet (faits de player)

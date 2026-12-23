@@ -2,6 +2,8 @@ package com.joutio.theme.application.projection;
 
 import com.joutio.game.domain.event.GameEvent;
 import com.joutio.player.domain.event.PlayerTopicFollowEvent;
+import com.joutio.theme.application.port.out.TopicFollowerRepositoryPort;
+import com.joutio.theme.application.port.out.TopicPlayedGameRepositoryPort;
 import com.joutio.theme.application.service.TopicCounts;
 import com.joutio.theme.domain.event.QuestionEvent;
 import com.joutio.theme.domain.event.QuestionReportEvent;
@@ -9,8 +11,6 @@ import com.joutio.theme.domain.event.TopicEvent;
 import com.joutio.theme.domain.identifier.GameIdentifier;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.port.out.TopicFollowerRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicPlayedGameRepositoryPort;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
 import org.axonframework.eventhandling.Timestamp;

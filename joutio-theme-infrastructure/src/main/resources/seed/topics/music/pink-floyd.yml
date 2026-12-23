@@ -5,7 +5,7 @@ topic:
     en: "Pink Floyd"
   description: "Pink Floyd : Syd Barrett, Roger Waters, David Gilmour, albums conceptuels (The Dark Side of the Moon, The Wall, Wish You Were Here), chansons et univers sonore."
   category: MUSIC
-  imageUrl: wikipedia/music/Battersea_Power_Station_pig_1.jpg
+  bannerUrl: wikipedia/music/Battersea_Power_Station_pig_1.jpg
   titles:
     fr:
       FER: "Bricoleur de pédale"

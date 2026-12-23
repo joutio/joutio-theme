@@ -2,20 +2,19 @@ package com.joutio.theme.application.handler.event;
 
 import com.joutio.axon.autoconfigure.erasure.AxonEventStoreErasureService;
 import com.joutio.identity.domain.event.UserEvent.UserAccountDeletedEvent;
+import com.joutio.theme.application.port.out.PlayableQuestionsPort;
+import com.joutio.theme.application.port.out.QuestionReportRepositoryPort;
+import com.joutio.theme.application.port.out.QuestionRepositoryPort;
+import com.joutio.theme.application.port.out.TopicFollowerRepositoryPort;
+import com.joutio.theme.application.port.out.TopicRepositoryPort;
 import com.joutio.theme.application.service.QuestionReportCounts;
 import com.joutio.theme.application.service.TopicCounts;
 import com.joutio.theme.domain.command.TopicCommand;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.model.Requester;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicUnpublishReason;
-import com.joutio.theme.domain.port.out.PlayableQuestionsPort;
-import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicFollowerRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.query.Question;
 import com.joutio.theme.domain.query.QuestionReport;
 import com.joutio.theme.domain.query.Topic;
@@ -123,26 +122,25 @@ public class AccountDeletionHandler {
             }
         }
         for (Topic topic : topics.findByMember(playerId)) {
-            commands.send(new TopicCommand.RemoveTopicMemberCommand(topic.topicId(), Requester.system(), playerId, at));
+            commands.send(new TopicCommand.RemoveTopicMemberCommand(topic.topicId(), PlayerIdentifier.system(), playerId));
         }
         for (TopicIdentifier topicId : affectedTopicIds) {
             counts.refreshPopularity(topicId, at, false);
             counts.refreshModeration(topicId);
-            unpublishIfUnplayable(topicId, at);
+            unpublishIfUnplayable(topicId);
         }
         eventStore.eraseAggregates(List.copyOf(erased));
     }
 
-    private void unpublishIfUnplayable(TopicIdentifier topicId, Instant at) {
+    private void unpublishIfUnplayable(TopicIdentifier topicId) {
         boolean published = topics.findById(topicId)
                 .map(topic -> topic.status() == TopicStatus.PUBLISHED)
                 .orElse(false);
         if (published && !playableQuestions.count(topicId).enough()) {
             commands.send(new TopicCommand.UnpublishTopicCommand(
                     topicId,
-                    Requester.system(),
-                    TopicUnpublishReason.ACCOUNT_DELETION,
-                    at));
+                    PlayerIdentifier.system(),
+                    TopicUnpublishReason.ACCOUNT_DELETION));
         }
     }
 }

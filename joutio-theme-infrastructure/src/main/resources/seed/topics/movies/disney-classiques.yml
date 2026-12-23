@@ -5,7 +5,7 @@ topic:
     en: "Disney"
   description: "Les grands classiques d'animation Disney : de Blanche-Neige au Roi Lion en passant par La Petite Sirène et La Reine des neiges — princesses, chansons, seconds rôles et méchants cultes."
   category: MOVIES
-  imageUrl: wikipedia/movies/Disneyland_Paryz_2013_(13).jpg
+  bannerUrl: wikipedia/movies/Disneyland_Paryz_2013_(13).jpg
   titles:
     fr:
       FER: "Souris de bibliothèque"

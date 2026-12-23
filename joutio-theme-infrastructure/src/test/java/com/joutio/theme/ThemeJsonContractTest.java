@@ -27,6 +27,16 @@ class ThemeJsonContractTest {
             .registerModule(new JavaTimeModule());
 
     @Test
+    void playerIdentifier_isWrittenAndReadAsItsValue() throws Exception {
+        PlayerIdentifier player = new PlayerIdentifier("p-1");
+
+        JsonNode json = mapper.valueToTree(player);
+
+        assertEquals("p-1", json.asText());
+        assertEquals(player, mapper.treeToValue(json, PlayerIdentifier.class));
+    }
+
+    @Test
     void team_isWrittenAndReadAsRolesByPlayer() throws Exception {
         TopicTeam team = TopicTeam.createdBy(new PlayerIdentifier("p-1"))
                 .with(new PlayerIdentifier("p-2"), TopicTeamRole.WRITER);

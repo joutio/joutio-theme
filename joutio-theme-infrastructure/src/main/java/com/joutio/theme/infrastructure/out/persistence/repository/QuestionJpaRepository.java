@@ -18,5 +18,7 @@ public interface QuestionJpaRepository extends JpaRepository<QuestionJpaEntity, 
 
     int countByTopicIdAndStatus(String topicId, String status);
 
+    long countByTopicIdAndStatusIn(String topicId, Collection<String> statuses);
+
     long countByStatus(String status);
 }

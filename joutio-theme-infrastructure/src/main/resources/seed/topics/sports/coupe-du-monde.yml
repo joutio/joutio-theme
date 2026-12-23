@@ -5,7 +5,7 @@ topic:
     en: "World Cup"
   description: "La Coupe du monde de football : éditions, pays hôtes, vainqueurs et finales, buteurs et joueurs légendaires, sélections et moments de légende."
   category: SPORTS
-  imageUrl: wikipedia/sports/Diego_Maradona_holding_the_FIFA_World_Cup_trophy_after_beating_West_Germany_in_the_final.jpg
+  bannerUrl: wikipedia/sports/Diego_Maradona_holding_the_FIFA_World_Cup_trophy_after_beating_West_Germany_in_the_final.jpg
   titles:
     fr:
       FER: "Remplaçant en tribune"

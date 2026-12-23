@@ -1,65 +1,61 @@
 package com.joutio.theme.application.handler.query;
 
-import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.microservice.core.domain.model.search.FilterOperator;
+import com.joutio.microservice.core.domain.model.search.SortDirection;
+import com.joutio.microservice.core.infrastructure.in.api.request.FilterRequest;
+import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
+import com.joutio.microservice.core.infrastructure.in.api.request.SortRequest;
 import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.theme.application.port.out.QuestionReportCountRepositoryPort;
+import com.joutio.theme.application.port.out.QuestionReportRepositoryPort;
+import com.joutio.theme.application.port.out.QuestionRepositoryPort;
+import com.joutio.theme.application.port.out.TopicRepositoryPort;
+import com.joutio.theme.application.service.WorkshopViews;
 import com.joutio.theme.domain.exception.QuestionProblems;
 import com.joutio.theme.domain.exception.TopicProblems;
-import com.joutio.theme.domain.identifier.QuestionIdentifier;
+import com.joutio.theme.domain.model.QuestionActionRules;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionStatus;
-import com.joutio.theme.domain.model.Requester;
+import com.joutio.theme.domain.model.RequesterRights;
 import com.joutio.theme.domain.model.TopicPermissions;
 import com.joutio.theme.domain.model.TopicStatus;
-import com.joutio.theme.domain.model.TopicTeamRole;
-import com.joutio.theme.domain.port.out.QuestionReportCountRepositoryPort;
-import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.query.EditorQuestion;
 import com.joutio.theme.domain.query.Question;
-import com.joutio.theme.domain.query.QuestionLanguageCoverage;
 import com.joutio.theme.domain.query.QuestionQuery;
 import com.joutio.theme.domain.query.QuestionReportCount;
 import com.joutio.theme.domain.query.StaffQuestionDetail;
 import com.joutio.theme.domain.query.Topic;
+import com.joutio.theme.domain.query.WorkshopQuestion;
 import org.axonframework.queryhandling.QueryHandler;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 @Component
 public class QuestionQueryHandler {
 
+    private static final SortRequest NEWEST_FIRST = new SortRequest("createdAt", SortDirection.DESC);
+
     private final QuestionRepositoryPort questions;
     private final TopicRepositoryPort topics;
     private final QuestionReportRepositoryPort reports;
     private final QuestionReportCountRepositoryPort reportCounts;
+    private final WorkshopViews workshops;
 
     public QuestionQueryHandler(QuestionRepositoryPort questions,
                                 TopicRepositoryPort topics,
                                 QuestionReportRepositoryPort reports,
-                                QuestionReportCountRepositoryPort reportCounts) {
+                                QuestionReportCountRepositoryPort reportCounts,
+                                WorkshopViews workshops) {
         this.questions = questions;
         this.topics = topics;
         this.reports = reports;
         this.reportCounts = reportCounts;
-    }
-
-    @QueryHandler
-    public @Nullable Question handle(QuestionQuery.GetQuestionQuery query) {
-        return questions.findById(query.questionId()).orElse(null);
-    }
-
-    @QueryHandler
-    public List<Question> handle(QuestionQuery.GetQuestionsByTopicQuery query) {
-        return questions.findByTopic(query.topicId());
+        this.workshops = workshops;
     }
 
     /**
@@ -90,53 +86,43 @@ public class QuestionQueryHandler {
     }
 
     /**
-     * Couverture de toutes les combinaisons non vides des langues : l'appelant la porte dans son ticket
-     * d'appariement, sans requête dans une saga.
+     * Les questions d'un sujet dans l'atelier : toutes pour un gestionnaire, les siennes pour un rédacteur ; chacune
+     * avec ce que le lecteur peut en faire. Les plus récentes d'abord, sauf tri demandé.
      */
     @QueryHandler
-    public List<QuestionLanguageCoverage> handle(QuestionQuery.GetTopicLanguageCoverageQuery query) {
-        List<Question> approved = questions.findByTopicAndStatus(query.topicId(), QuestionStatus.APPROVED);
-        List<QuestionLanguageCoverage> coverage = new ArrayList<>();
-        for (Set<Language> languages : languageCombinations()) {
-            int count = 0;
-            for (Question question : approved) {
-                if (question.contents().coverAll(languages)) {
-                    count++;
-                }
-            }
-            coverage.add(new QuestionLanguageCoverage(languages, count));
+    public SearchResponse<WorkshopQuestion> handle(QuestionQuery.GetEditorQuestionsQuery query) {
+        RequesterRights viewer = workshops.viewer(query.viewerId());
+        Topic topic = workshops.requireTopic(query.topicId());
+        TopicPermissions permissions = workshops.requireContributor(topic, viewer);
+        boolean frozen = workshops.frozenFor(topic, viewer);
+        List<FilterRequest> filters = new ArrayList<>();
+        if (query.request().filters() != null) {
+            filters.addAll(query.request().filters());
         }
-        return coverage;
+        filters.add(equalTo("topicId", topic.topicId().value()));
+        if (!permissions.canManage()) {
+            filters.add(equalTo("creatorId", viewer.playerId().value()));
+        }
+        List<SortRequest> sorts = query.request().sorts();
+        if (sorts == null || sorts.isEmpty()) {
+            sorts = List.of(NEWEST_FIRST);
+        }
+        SearchRequest restricted = new SearchRequest(query.request().query(), filters, sorts, query.request().page());
+        return questions.searchEditorQuestions(restricted)
+                .map(question -> workshopQuestion(question, permissions, viewer, frozen));
     }
 
-    /** Les questions d'un sujet dans l'atelier : toutes pour un gestionnaire, les siennes pour un rédacteur. */
     @QueryHandler
-    public List<EditorQuestion> handle(QuestionQuery.GetEditorQuestionsQuery query) {
-        Requester viewer = query.viewer();
-        TopicTeamRole role = topics.findById(query.topicId())
-                .map(topic -> topic.team().roleOf(viewer.playerId()))
-                .orElse(null);
-        TopicPermissions permissions = viewer.permissions(role);
-        if (!permissions.canContribute()) {
-            throw new TopicProblems.TopicNotOwnerProblem(query.topicId().value(), viewer.playerId().value());
+    public WorkshopQuestion handle(QuestionQuery.GetEditorQuestionQuery query) {
+        EditorQuestion question = questions.findEditorQuestion(query.questionId())
+                .orElseThrow(() -> new QuestionProblems.QuestionNotFoundProblem(query.questionId().value()));
+        RequesterRights viewer = workshops.viewer(query.viewerId());
+        Topic topic = workshops.requireTopic(question.topicId());
+        TopicPermissions permissions = workshops.requireContributor(topic, viewer);
+        if (!permissions.canManage() && !viewer.playerId().equals(question.creatorId())) {
+            throw new TopicProblems.TopicNotOwnerProblem(topic.topicId().value(), viewer.playerId().value());
         }
-        List<Question> visible = new ArrayList<>();
-        for (Question question : questions.findByTopic(query.topicId())) {
-            if (permissions.canManage() || viewer.playerId().equals(question.creatorId())) {
-                visible.add(question);
-            }
-        }
-        visible.sort(Comparator.comparing(Question::createdAt).reversed());
-        List<QuestionIdentifier> questionIds = new ArrayList<>();
-        for (Question question : visible) {
-            questionIds.add(question.questionId());
-        }
-        Map<QuestionIdentifier, QuestionReportCount> counts = reportCounts.findAll(questionIds);
-        List<EditorQuestion> result = new ArrayList<>();
-        for (Question question : visible) {
-            result.add(EditorQuestion.of(question, countOf(counts, question)));
-        }
-        return result;
+        return workshopQuestion(question, permissions, viewer, workshops.frozenFor(topic, viewer));
     }
 
     @QueryHandler
@@ -160,26 +146,15 @@ public class QuestionQueryHandler {
         return difficulties.contains(question.difficulty());
     }
 
-    private static QuestionReportCount countOf(Map<QuestionIdentifier, QuestionReportCount> counts, Question question) {
-        QuestionReportCount count = counts.get(question.questionId());
-        if (count == null) {
-            return QuestionReportCount.none(question.questionId(), question.topicId());
-        }
-        return count;
+    private static WorkshopQuestion workshopQuestion(EditorQuestion question,
+                                                     TopicPermissions permissions,
+                                                     RequesterRights viewer,
+                                                     boolean frozen) {
+        return new WorkshopQuestion(question, QuestionActionRules.allowed(
+                permissions, viewer.playerId(), question.creatorId(), question.status(), frozen));
     }
 
-    private static List<Set<Language>> languageCombinations() {
-        Language[] languages = Language.values();
-        List<Set<Language>> combinations = new ArrayList<>();
-        for (int mask = 1; mask < (1 << languages.length); mask++) {
-            Set<Language> combination = EnumSet.noneOf(Language.class);
-            for (int index = 0; index < languages.length; index++) {
-                if ((mask & (1 << index)) != 0) {
-                    combination.add(languages[index]);
-                }
-            }
-            combinations.add(Set.copyOf(combination));
-        }
-        return combinations;
+    private static FilterRequest equalTo(String property, String value) {
+        return new FilterRequest(property, FilterOperator.EQUALS, value, null, null);
     }
 }

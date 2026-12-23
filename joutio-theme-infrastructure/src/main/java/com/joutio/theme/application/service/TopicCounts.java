@@ -1,18 +1,15 @@
 package com.joutio.theme.application.service;
 
+import com.joutio.theme.application.port.out.QuestionReportCountRepositoryPort;
+import com.joutio.theme.application.port.out.QuestionRepositoryPort;
+import com.joutio.theme.application.port.out.TopicFollowerRepositoryPort;
+import com.joutio.theme.application.port.out.TopicModerationRepositoryPort;
+import com.joutio.theme.application.port.out.TopicPlayedGameRepositoryPort;
+import com.joutio.theme.application.port.out.TopicPopularityRepositoryPort;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionStatus;
-import com.joutio.theme.domain.port.out.QuestionReportCountRepositoryPort;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicFollowerRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicModerationRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicPlayedGameRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicPopularityRepositoryPort;
 import com.joutio.theme.domain.query.TopicModeration;
 import com.joutio.theme.domain.query.TopicPopularity;
-import com.joutio.theme.domain.query.TopicQuery.GetTopicModerationQuery;
-import com.joutio.theme.domain.query.TopicQuery.GetTopicPopularityQuery;
-import org.axonframework.queryhandling.QueryUpdateEmitter;
 import org.jmolecules.ddd.annotation.Service;
 import org.springframework.stereotype.Component;
 
@@ -20,8 +17,7 @@ import java.time.Instant;
 
 /**
  * Les compteurs d'un sujet, recomptés depuis leurs sources (abonnés, parties, questions, signalements) : un rejeu ou
- * un fait manqué ne les fausse pas. Une ligne qui change voit sa version avancer et est poussée entière à sa
- * requête.
+ * un fait manqué ne les fausse pas. Une ligne qui change voit sa version avancer.
  */
 @Service
 @Component
@@ -33,22 +29,19 @@ public class TopicCounts {
     private final TopicPlayedGameRepositoryPort games;
     private final QuestionRepositoryPort questions;
     private final QuestionReportCountRepositoryPort reportCounts;
-    private final QueryUpdateEmitter emitter;
 
     public TopicCounts(TopicPopularityRepositoryPort popularities,
                        TopicModerationRepositoryPort moderations,
                        TopicFollowerRepositoryPort followers,
                        TopicPlayedGameRepositoryPort games,
                        QuestionRepositoryPort questions,
-                       QuestionReportCountRepositoryPort reportCounts,
-                       QueryUpdateEmitter emitter) {
+                       QuestionReportCountRepositoryPort reportCounts) {
         this.popularities = popularities;
         this.moderations = moderations;
         this.followers = followers;
         this.games = games;
         this.questions = questions;
         this.reportCounts = reportCounts;
-        this.emitter = emitter;
     }
 
     /** Recompte la popularité ; {@code freshAt} avance à la publication et quand le nombre d'approuvées change. */
@@ -69,8 +62,7 @@ public class TopicCounts {
         if (next.equals(current)) {
             return;
         }
-        TopicPopularity saved = popularities.save(next);
-        emitter.emit(GetTopicPopularityQuery.class, query -> query.topicId().equals(topicId), saved);
+        popularities.save(next);
     }
 
     /** Recompte ce qui attend l'équipe : questions à valider, signalées, suspendues. */
@@ -86,7 +78,6 @@ public class TopicCounts {
             return;
         }
         TopicModeration saved = moderations.save(next);
-        emitter.emit(GetTopicModerationQuery.class, query -> query.topicId().equals(topicId), saved);
     }
 
     /** Le sujet supprimé n'a plus de compteurs. */

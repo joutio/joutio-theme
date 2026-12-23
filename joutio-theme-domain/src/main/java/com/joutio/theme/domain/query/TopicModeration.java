@@ -5,7 +5,7 @@ import org.jmolecules.architecture.cqrs.QueryModel;
 
 /**
  * Ce qui attend l'équipe d'un sujet, lu dans l'atelier : read model sans agrégat tenu par
- * {@code TopicModerationProjection}.
+ * {@code TopicCountsProjection}.
  *
  * @param pendingQuestions   questions à valider
  * @param reportedQuestions  questions avec au moins un signalement ouvert

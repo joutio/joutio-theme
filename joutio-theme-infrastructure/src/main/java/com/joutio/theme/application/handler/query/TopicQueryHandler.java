@@ -1,23 +1,26 @@
 package com.joutio.theme.application.handler.query;
 
+import com.joutio.microservice.core.domain.model.search.TextQuery;
 import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.theme.application.port.out.ImageReferenceRepositoryPort;
+import com.joutio.theme.application.port.out.TopicCardRepositoryPort;
+import com.joutio.theme.application.port.out.TopicPlayedGameRepositoryPort;
+import com.joutio.theme.application.port.out.TopicPopularityRepositoryPort;
+import com.joutio.theme.application.port.out.TopicRepositoryPort;
+import com.joutio.theme.application.service.WorkshopViews;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.model.TopicCategory;
+import com.joutio.theme.domain.model.RequesterRights;
+import com.joutio.theme.domain.model.TopicName;
 import com.joutio.theme.domain.model.TopicRules;
-import com.joutio.theme.domain.port.out.ImageReferenceRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicCardRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicModerationRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicPlayedGameRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicPopularityRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicRepositoryPort;
+import com.joutio.theme.domain.query.CreationQuota;
 import com.joutio.theme.domain.query.ImageReferenceCount;
 import com.joutio.theme.domain.query.StaffTopicOption;
 import com.joutio.theme.domain.query.Topic;
 import com.joutio.theme.domain.query.TopicCard;
 import com.joutio.theme.domain.query.TopicFacetCount;
-import com.joutio.theme.domain.query.TopicModeration;
 import com.joutio.theme.domain.query.TopicPopularity;
 import com.joutio.theme.domain.query.TopicQuery;
+import com.joutio.theme.domain.query.WorkshopTopic;
 import org.axonframework.queryhandling.QueryHandler;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -25,7 +28,6 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -36,20 +38,20 @@ public class TopicQueryHandler {
     private final TopicRepositoryPort topics;
     private final TopicCardRepositoryPort cards;
     private final TopicPopularityRepositoryPort popularities;
-    private final TopicModerationRepositoryPort moderations;
+    private final WorkshopViews workshops;
     private final TopicPlayedGameRepositoryPort games;
     private final ImageReferenceRepositoryPort images;
 
     public TopicQueryHandler(TopicRepositoryPort topics,
                              TopicCardRepositoryPort cards,
                              TopicPopularityRepositoryPort popularities,
-                             TopicModerationRepositoryPort moderations,
+                             WorkshopViews workshops,
                              TopicPlayedGameRepositoryPort games,
                              ImageReferenceRepositoryPort images) {
         this.topics = topics;
         this.cards = cards;
         this.popularities = popularities;
-        this.moderations = moderations;
+        this.workshops = workshops;
         this.games = games;
         this.images = images;
     }
@@ -65,18 +67,53 @@ public class TopicQueryHandler {
     }
 
     @QueryHandler
-    public @Nullable TopicModeration handle(TopicQuery.GetTopicModerationQuery query) {
-        return moderations.find(query.topicId()).orElse(null);
+    public SearchResponse<WorkshopTopic> handle(TopicQuery.SearchWorkshopTopicsQuery query) {
+        RequesterRights viewer = workshops.viewer(query.viewerId());
+        return topics.searchByMember(query.viewerId(), query.request())
+                .map(topic -> workshops.workshopTopic(topic, viewer));
+    }
+
+    /** Les sujets que le lecteur modère et qui l'attendent, du plus récemment modifié. */
+    @QueryHandler
+    public List<WorkshopTopic> handle(TopicQuery.GetWorkshopTodoQuery query) {
+        RequesterRights viewer = workshops.viewer(query.viewerId());
+        List<Topic> memberships = new ArrayList<>(topics.findByMember(query.viewerId()));
+        memberships.sort(Comparator.comparing(Topic::updatedAt).reversed());
+        List<WorkshopTopic> todo = new ArrayList<>();
+        for (Topic topic : memberships) {
+            WorkshopTopic workshop = workshops.workshopTopic(topic, viewer);
+            if (workshop.todo() > 0) {
+                todo.add(workshop);
+            }
+        }
+        return todo;
     }
 
     @QueryHandler
-    public List<Topic> handle(TopicQuery.GetTopicsByMemberQuery query) {
-        return topics.findByMember(query.playerId());
+    public WorkshopTopic handle(TopicQuery.GetTopicWorkshopQuery query) {
+        RequesterRights viewer = workshops.viewer(query.viewerId());
+        Topic topic = workshops.requireTopic(query.topicId());
+        workshops.requireContributor(topic, viewer);
+        return workshops.workshopTopic(topic, viewer);
     }
 
     @QueryHandler
-    public SearchResponse<Topic> handle(TopicQuery.SearchTopicsQuery query) {
-        return topics.search(query.request());
+    public CreationQuota handle(TopicQuery.GetCreationQuotaQuery query) {
+        return CreationQuota.of(workshops.creatorQuota(query.playerId()));
+    }
+
+    /** Égalité des noms normalisés ({@link TextQuery#normalize}), dans toutes les langues des sujets publiés. */
+    @QueryHandler
+    public @Nullable TopicCard handle(TopicQuery.FindPublishedTopicByNameQuery query) {
+        String wanted = TextQuery.normalize(query.name());
+        for (TopicCard card : cards.findPublished()) {
+            for (TopicName name : card.names().values().values()) {
+                if (TextQuery.normalize(name.value()).equals(wanted)) {
+                    return card;
+                }
+            }
+        }
+        return null;
     }
 
     @QueryHandler
@@ -105,16 +142,6 @@ public class TopicQueryHandler {
         List<TopicCard> published = new ArrayList<>(cards.findPublished());
         published.sort(trending);
         return published.subList(0, Math.min(query.limit(), published.size()));
-    }
-
-    /** Univers après univers, dans l'ordre demandé ; un univers déjà vu n'est lu qu'une fois. */
-    @QueryHandler
-    public List<TopicCard> handle(TopicQuery.GetRecommendedTopicsQuery query) {
-        List<TopicCard> recommended = new ArrayList<>();
-        for (TopicCategory category : new LinkedHashSet<>(query.categories())) {
-            recommended.addAll(cards.findMostFollowed(category, query.excludedTopicIds(), query.perCategory()));
-        }
-        return recommended;
     }
 
     @QueryHandler

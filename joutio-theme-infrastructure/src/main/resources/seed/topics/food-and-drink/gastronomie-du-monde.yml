@@ -22,7 +22,7 @@ topic:
       PLATINE: "Line Cook Boss"
       EMERAUDE: "Michelin Starred"
       DIAMANT: "Immortal Toque"
-  imageUrl: wikipedia/food-and-drink/Paella_valenciana.jpg
+  bannerUrl: wikipedia/food-and-drink/Paella_valenciana.jpg
   pictogramUrl: pictogrammes/gastronomie-du-monde.svg
 questions:
   - text: "Quel plat espagnol au riz safrané est-ce ?"

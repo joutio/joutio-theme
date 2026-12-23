@@ -1,7 +1,7 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
-import com.joutio.theme.domain.model.SearchText;
+import com.joutio.microservice.core.domain.model.search.TextQuery;
 import com.joutio.theme.domain.model.TopicDescription;
 import com.joutio.theme.domain.model.TopicDescriptions;
 import com.joutio.theme.domain.model.TopicName;
@@ -83,7 +83,7 @@ final class TopicValueMapping {
     static String searchText(TopicNames names) {
         List<String> normalized = new ArrayList<>();
         for (TopicName name : names.values().values()) {
-            normalized.add(SearchText.of(name.value()).value());
+            normalized.add(TextQuery.normalize(name.value()));
         }
         return String.join(" ", normalized);
     }

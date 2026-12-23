@@ -22,7 +22,7 @@ topic:
       PLATINE: "Cartographer"
       EMERAUDE: "Living Atlas"
       DIAMANT: "Meridian Spirit"
-  imageUrl: wikipedia/religion/NotreDameDeParis.jpg
+  bannerUrl: wikipedia/religion/NotreDameDeParis.jpg
   pictogramUrl: pictogrammes/capitales-du-monde.svg
 questions:
   - text: "Quelle est la capitale de la Bolivie (siège du gouvernement) ?"

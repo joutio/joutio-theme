@@ -2,23 +2,15 @@ package com.joutio.theme.domain.query;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
 import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionDifficulty;
-import com.joutio.theme.domain.model.Requester;
 
 import java.util.Set;
 
 /** Les lectures des questions. */
 public sealed interface QuestionQuery {
-
-    /** La question ({@link Question}), {@code null} si elle n'existe pas. */
-    record GetQuestionQuery(QuestionIdentifier questionId) implements QuestionQuery {
-    }
-
-    /** Toutes les questions d'un sujet ({@code List<Question>}) : seed et réparation. */
-    record GetQuestionsByTopicQuery(TopicIdentifier topicId) implements QuestionQuery {
-    }
 
     /**
      * Questions approuvées tirées pour un duel ({@code List<Question>}), présentes dans toutes les langues demandées.
@@ -34,17 +26,17 @@ public sealed interface QuestionQuery {
     }
 
     /**
-     * Couverture linguistique d'un sujet ({@code List<QuestionLanguageCoverage>}) : pour chaque combinaison non vide
-     * des langues, les questions approuvées présentes dans toutes.
+     * Les questions de l'atelier d'un sujet vues par le lecteur ({@code SearchResponse<WorkshopQuestion>}) : toutes
+     * pour un gestionnaire, les siennes pour un rédacteur, refusé hors de l'équipe. Saisie libre dans les énoncés ;
+     * filtres {@code status}, {@code translated} (contenu anglais) ; tris {@code createdAt} (défaut, décroissant),
+     * {@code openReports}, {@code textFr} (énoncé français normalisé).
      */
-    record GetTopicLanguageCoverageQuery(TopicIdentifier topicId) implements QuestionQuery {
+    record GetEditorQuestionsQuery(TopicIdentifier topicId, PlayerIdentifier viewerId, SearchRequest request)
+            implements QuestionQuery {
     }
 
-    /**
-     * Les questions de l'atelier d'un sujet ({@code List<EditorQuestion>}, de la plus récente) : toutes pour un
-     * gestionnaire, les siennes pour un rédacteur, refusé hors de l'équipe.
-     */
-    record GetEditorQuestionsQuery(TopicIdentifier topicId, Requester viewer) implements QuestionQuery {
+    /** Une question de l'atelier vue par le lecteur ({@link WorkshopQuestion}) ; refusée s'il ne la voit pas. */
+    record GetEditorQuestionQuery(QuestionIdentifier questionId, PlayerIdentifier viewerId) implements QuestionQuery {
     }
 
     /**

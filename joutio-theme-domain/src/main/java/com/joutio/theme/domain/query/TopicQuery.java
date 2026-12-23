@@ -3,7 +3,6 @@ package com.joutio.theme.domain.query;
 import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.model.TopicCategory;
 
 import java.util.List;
 
@@ -18,19 +17,36 @@ public sealed interface TopicQuery {
     record GetTopicPopularityQuery(TopicIdentifier topicId) implements TopicQuery {
     }
 
-    /** Ce qui attend l'équipe du sujet ({@link TopicModeration}), à zéro tant que rien n'est compté. */
-    record GetTopicModerationQuery(TopicIdentifier topicId) implements TopicQuery {
-    }
-
-    /** Les sujets dont le joueur est membre ({@code List<Topic>}), du plus récemment modifié, lus une fois. */
-    record GetTopicsByMemberQuery(PlayerIdentifier playerId) implements TopicQuery {
+    /**
+     * « Mes sujets » : les sujets dont le lecteur est membre, brouillons compris, vus par lui
+     * ({@code SearchResponse<WorkshopTopic>}), du plus récemment modifié. Tri : {@code updatedAt} (défaut,
+     * décroissant), {@code nameFr}. En abonnement, chaque changement d'un de ses sujets (le sujet, son équipe, ses
+     * questions, ses signalements) pousse l'identifiant du sujet ({@link TopicIdentifier}), y compris au membre qui
+     * vient d'en sortir.
+     */
+    record SearchWorkshopTopicsQuery(PlayerIdentifier viewerId, SearchRequest request) implements TopicQuery {
     }
 
     /**
-     * Les sujets, tous statuts ({@code SearchResponse<Topic>}). Filtres : {@code creatorId}, {@code status},
-     * {@code category} ; tris : {@code updatedAt} (défaut, décroissant), {@code createdAt}.
+     * « À traiter » : les sujets que le lecteur modère avec des questions à valider ou des signalements ouverts
+     * ({@code List<WorkshopTopic>}), du plus récemment modifié.
      */
-    record SearchTopicsQuery(SearchRequest request) implements TopicQuery {
+    record GetWorkshopTodoQuery(PlayerIdentifier viewerId) implements TopicQuery {
+    }
+
+    /** Un sujet de l'atelier vu par le lecteur ({@link WorkshopTopic}) ; refusé hors de l'équipe (staff excepté). */
+    record GetTopicWorkshopQuery(TopicIdentifier topicId, PlayerIdentifier viewerId) implements TopicQuery {
+    }
+
+    /** Les plafonds de création du joueur et où il en est ({@link CreationQuota}). */
+    record GetCreationQuotaQuery(PlayerIdentifier playerId) implements TopicQuery {
+    }
+
+    /**
+     * Le sujet publié qui porte ce nom dans une langue, sans tenir compte des accents ni de la casse
+     * ({@link TopicCard}), {@code null} s'il n'y en a pas : avertissement de « Nouveau sujet ».
+     */
+    record FindPublishedTopicByNameQuery(String name) implements TopicQuery {
     }
 
     /**
@@ -50,14 +66,6 @@ public sealed interface TopicQuery {
      * le nom.
      */
     record GetTrendingTopicCardsQuery(int limit) implements TopicQuery {
-    }
-
-    /**
-     * Sujets recommandés pour des centres d'intérêt ({@code List<TopicCard>}) : pour chaque univers, dans l'ordre
-     * donné, ses {@code perCategory} sujets publiés les plus suivis hors {@code excludedTopicIds}.
-     */
-    record GetRecommendedTopicsQuery(List<TopicCategory> categories, List<TopicIdentifier> excludedTopicIds,
-                                     int perCategory) implements TopicQuery {
     }
 
     /** Tous les sujets, triés par nom : options de la console ({@code List<StaffTopicOption>}). */

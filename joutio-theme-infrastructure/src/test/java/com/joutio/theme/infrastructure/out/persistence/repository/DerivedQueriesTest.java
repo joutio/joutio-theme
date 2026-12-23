@@ -30,7 +30,15 @@ class DerivedQueriesTest {
                         QuestionReportJpaRepository.class,
                         QuestionReportCountJpaRepository.class,
                         QuestionAnswerRecordJpaRepository.class,
-                        QuestionAnswerStatsJpaRepository.class)
+                        QuestionAnswerStatsJpaRepository.class,
+                        CommandPlayerRightsJpaRepository.class,
+                        CommandCreatorTopicJpaRepository.class,
+                        CommandTopicQuestionJpaRepository.class,
+                        CommandTopicMemberJpaRepository.class,
+                        CommandGameJpaRepository.class,
+                        CommandGameSeatJpaRepository.class,
+                        CommandGameQuestionJpaRepository.class,
+                        PlayerRightsJpaRepository.class)
                 .flatMap(repository -> Arrays.stream(repository.getDeclaredMethods()));
     }
 

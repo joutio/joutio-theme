@@ -1,15 +1,13 @@
 package com.joutio.theme.application.handler.query;
 
-import com.joutio.theme.domain.exception.TopicProblems;
+import com.joutio.theme.application.port.out.QuestionReportCountRepositoryPort;
+import com.joutio.theme.application.port.out.QuestionReportRepositoryPort;
+import com.joutio.theme.application.port.out.QuestionRepositoryPort;
+import com.joutio.theme.application.service.WorkshopViews;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.QuestionStatus;
-import com.joutio.theme.domain.model.TopicTeamRole;
-import com.joutio.theme.domain.port.out.QuestionReportCountRepositoryPort;
-import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.query.EditorQuestion;
 import com.joutio.theme.domain.query.Question;
 import com.joutio.theme.domain.query.QuestionReport;
@@ -35,16 +33,16 @@ public class QuestionReportQueryHandler {
     private final QuestionReportRepositoryPort reports;
     private final QuestionReportCountRepositoryPort reportCounts;
     private final QuestionRepositoryPort questions;
-    private final TopicRepositoryPort topics;
+    private final WorkshopViews workshops;
 
     public QuestionReportQueryHandler(QuestionReportRepositoryPort reports,
                                       QuestionReportCountRepositoryPort reportCounts,
                                       QuestionRepositoryPort questions,
-                                      TopicRepositoryPort topics) {
+                                      WorkshopViews workshops) {
         this.reports = reports;
         this.reportCounts = reportCounts;
         this.questions = questions;
-        this.topics = topics;
+        this.workshops = workshops;
     }
 
     @QueryHandler
@@ -86,13 +84,8 @@ public class QuestionReportQueryHandler {
         return thread;
     }
 
-    /** Réservée au créateur et aux administrateurs du sujet. */
+    /** Réservée aux gestionnaires du sujet ({@code TopicPermissions.canManage}), comme le traitement. */
     private void requireManager(PlayerIdentifier viewerId, TopicIdentifier topicId) {
-        TopicTeamRole role = topics.findById(topicId)
-                .map(topic -> topic.team().roleOf(viewerId))
-                .orElse(null);
-        if (role != TopicTeamRole.CREATOR && role != TopicTeamRole.ADMIN) {
-            throw new TopicProblems.TopicNotOwnerProblem(topicId.value(), viewerId.value());
-        }
+        workshops.requireManager(workshops.requireTopic(topicId), workshops.viewer(viewerId));
     }
 }

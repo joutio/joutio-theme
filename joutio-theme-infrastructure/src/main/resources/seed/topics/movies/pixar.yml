@@ -5,7 +5,7 @@ topic:
     en: "Pixar"
   description: "Les films Pixar : Toy Story, 1001 pattes, Monstres & Cie, Le Monde de Nemo, Les Indestructibles, Là-haut, Vice-versa, Coco — personnages, réalisateurs et clins d'œil."
   category: MOVIES
-  imageUrl: wikipedia/movies/Pixaranimationstudios.jpg
+  bannerUrl: wikipedia/movies/Pixaranimationstudios.jpg
   titles:
     fr:
       FER: "Figurant en carton"

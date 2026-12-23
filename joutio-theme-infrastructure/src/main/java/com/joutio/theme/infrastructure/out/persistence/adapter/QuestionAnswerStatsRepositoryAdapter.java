@@ -1,8 +1,8 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
+import com.joutio.theme.application.port.out.QuestionAnswerStatsRepositoryPort;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.model.QuestionAnswerStats;
-import com.joutio.theme.domain.port.out.QuestionAnswerStatsRepositoryPort;
 import com.joutio.theme.infrastructure.out.persistence.entity.QuestionAnswerStatsJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.repository.QuestionAnswerStatsJpaRepository;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;

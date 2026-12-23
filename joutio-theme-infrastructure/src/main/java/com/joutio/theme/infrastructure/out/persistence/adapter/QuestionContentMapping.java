@@ -1,6 +1,7 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.microservice.core.domain.model.search.TextQuery;
 import com.joutio.theme.domain.model.ImageAlt;
 import com.joutio.theme.domain.model.QuestionAnswers;
 import com.joutio.theme.domain.model.QuestionChoice;
@@ -8,7 +9,6 @@ import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionContents;
 import com.joutio.theme.domain.model.QuestionReportSnapshot;
 import com.joutio.theme.domain.model.QuestionText;
-import com.joutio.theme.domain.model.SearchText;
 import com.joutio.theme.infrastructure.out.persistence.entity.QuestionContentJson;
 import com.joutio.theme.infrastructure.out.persistence.entity.QuestionReportSnapshotJson;
 import org.jspecify.annotations.Nullable;
@@ -59,9 +59,18 @@ final class QuestionContentMapping {
     static String searchText(QuestionContents contents) {
         List<String> normalized = new ArrayList<>();
         for (QuestionContent content : contents.values().values()) {
-            normalized.add(SearchText.of(content.text().value()).value());
+            normalized.add(TextQuery.normalize(content.text().value()));
         }
         return String.join(" ", normalized);
+    }
+
+    /** L'énoncé français normalisé, clé du tri alphabétique ; vide sans contenu français. */
+    static String frenchSortKey(QuestionContents contents) {
+        QuestionContent french = contents.in(Language.FR);
+        if (french == null) {
+            return "";
+        }
+        return TextQuery.normalize(french.text().value());
     }
 
     private static QuestionContentJson toJson(QuestionContent content) {

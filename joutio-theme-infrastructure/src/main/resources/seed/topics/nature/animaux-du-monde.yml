@@ -22,7 +22,7 @@ topic:
       PLATINE: "Memory Taxidermist"
       EMERAUDE: "Great Beast Whisperer"
       DIAMANT: "Modern-Day Noah"
-  imageUrl: wikipedia/nature/African_Bush_Elephant.jpg
+  bannerUrl: wikipedia/nature/African_Bush_Elephant.jpg
   pictogramUrl: pictogrammes/animaux-du-monde.svg
 questions:
   - text: "Quel est cet animal ?"

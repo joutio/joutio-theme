@@ -22,7 +22,7 @@ topic:
       PLATINE: "Capital Architect"
       EMERAUDE: "Keeper of Wonders"
       DIAMANT: "Eternal Builder"
-  imageUrl: wikipedia/world/80_-_Machu_Picchu_-_Juin_2009_-_edit.jpg
+  bannerUrl: wikipedia/world/80_-_Machu_Picchu_-_Juin_2009_-_edit.jpg
   pictogramUrl: pictogrammes/monuments-du-monde.svg
 questions:
   - text: "Quel monument emblématique de Paris est photographié ici ?"

@@ -31,4 +31,15 @@ public final class QuestionReportProblems {
                     Map.of());
         }
     }
+
+    /** Signalement refusé : partie non terminée, signalant absent de la partie, ou question non jouée dans la partie. */
+    public static class QuestionReportNotAllowedProblem extends BaseProblem {
+        public QuestionReportNotAllowedProblem(String questionId, String gameId, String detail) {
+            super("urn:joutio:question:reportNotAllowed",
+                    ProblemCategory.PERMISSION,
+                    "Question report not allowed",
+                    detail,
+                    Map.of("questionId", questionId, "gameId", gameId));
+        }
+    }
 }

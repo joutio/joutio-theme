@@ -22,7 +22,7 @@ Usage :
     export JOUTIO_DEEPSEEK_API_KEY="$DEEPSEEK"
     python3 generate-seed.py --id topic-naruto --name-fr "Naruto" --name-en "Naruto" \\
         --category ENTERTAINMENT --description "..." \\
-        --image-url wikipedia/entertainment/naruto-cosplay.jpg \\
+        --banner-url wikipedia/entertainment/naruto-cosplay.jpg \\
         --out topics/entertainment/naruto.yml
     python3 generate-seed.py ... --count 5 --dry-run   # échantillon sans écrire
 
@@ -167,8 +167,8 @@ def render(topic, questions):
     lines.append(f"  category: {topic['category']}\n")
     if topic.get("titles"):
         lines.extend(titles_block(topic["titles"]))
-    if topic.get("imageUrl"):
-        lines.append(f"  imageUrl: {topic['imageUrl']}\n")
+    if topic.get("bannerUrl"):
+        lines.append(f"  bannerUrl: {topic['bannerUrl']}\n")
     lines.append("questions:\n")
     for question in questions:
         lines.append(f"  - text: {yaml_scalar(question['text'])}\n")
@@ -316,7 +316,7 @@ def rebalance_only(api_key, args):
         "nameEn": names.get("en"),
         "description": data["topic"]["description"],
         "category": data["topic"]["category"],
-        "imageUrl": data["topic"].get("imageUrl"),
+        "bannerUrl": data["topic"].get("bannerUrl"),
         "titles": data["topic"].get("titles"),
     }
     questions = []
@@ -458,7 +458,7 @@ def rewrite(api_key, args):
         "nameEn": names.get("en"),
         "description": data["topic"]["description"],
         "category": data["topic"]["category"],
-        "imageUrl": data["topic"].get("imageUrl"),
+        "bannerUrl": data["topic"].get("bannerUrl"),
         "titles": data["topic"].get("titles"),
     }
     existing = data.get("questions") or []
@@ -571,7 +571,7 @@ def main():
     parser.add_argument("--name-en")
     parser.add_argument("--description")
     parser.add_argument("--category", choices=CATEGORIES)
-    parser.add_argument("--image-url")
+    parser.add_argument("--banner-url")
     parser.add_argument("--out")
     parser.add_argument("--count", type=int, default=100)
     parser.add_argument("--batch", type=int, default=20)
@@ -616,7 +616,7 @@ def main():
         "nameEn": args.name_en,
         "description": args.description,
         "category": args.category,
-        "imageUrl": args.image_url,
+        "bannerUrl": args.banner_url,
     }
 
     questions = generate(api_key, args, topic)

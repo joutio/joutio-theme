@@ -5,7 +5,7 @@ topic:
     en: "Marvel"
   description: "L'univers Marvel au cinéma : Iron Man, Captain America, Thor, Avengers, Spider-Man, Gardiens de la Galaxie, phases du MCU, acteurs et vilains (Thanos, Loki)."
   category: MOVIES
-  imageUrl: wikipedia/movies/Avengers_Cosplay_at_the_2019_New_York_Comic_Con.jpg
+  bannerUrl: wikipedia/movies/Avengers_Cosplay_at_the_2019_New_York_Comic_Con.jpg
   titles:
     fr:
       FER: "Recrue de Brooklyn"

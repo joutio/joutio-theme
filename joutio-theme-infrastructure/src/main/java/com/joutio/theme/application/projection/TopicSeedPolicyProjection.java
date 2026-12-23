@@ -1,8 +1,8 @@
 package com.joutio.theme.application.projection;
 
+import com.joutio.theme.application.port.out.TopicSeedPolicyPort;
 import com.joutio.theme.domain.event.QuestionEvent;
 import com.joutio.theme.domain.event.TopicEvent;
-import com.joutio.theme.domain.port.out.TopicSeedPolicyPort;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
 import org.springframework.stereotype.Component;

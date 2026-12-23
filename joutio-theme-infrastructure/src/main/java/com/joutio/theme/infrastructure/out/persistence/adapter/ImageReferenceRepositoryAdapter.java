@@ -1,6 +1,6 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
-import com.joutio.theme.domain.port.out.ImageReferenceRepositoryPort;
+import com.joutio.theme.application.port.out.ImageReferenceRepositoryPort;
 import com.joutio.theme.domain.query.ImageReferenceCount;
 import com.joutio.theme.infrastructure.out.persistence.entity.QuestionJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.entity.TopicJpaEntity;
@@ -36,9 +36,6 @@ public class ImageReferenceRepositoryAdapter implements ImageReferenceRepository
             counts.put(imageUrl, 0L);
         }
         if (!imageUrls.isEmpty()) {
-            for (TopicJpaEntity topic : topics.findByImageUrlIn(imageUrls)) {
-                counts.merge(topic.getImageUrl(), 1L, Long::sum);
-            }
             for (TopicJpaEntity topic : topics.findByBannerUrlIn(imageUrls)) {
                 counts.merge(topic.getBannerUrl(), 1L, Long::sum);
             }

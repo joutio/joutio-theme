@@ -1,17 +1,16 @@
 package com.joutio.theme.application.policy;
 
+import com.joutio.theme.application.port.out.QuestionReportRepositoryPort;
+import com.joutio.theme.application.port.out.QuestionRepositoryPort;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.event.QuestionReportEvent;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
-import com.joutio.theme.domain.model.QuestionAutoSuspension;
 import com.joutio.theme.domain.model.ModerationNote;
+import com.joutio.theme.domain.model.QuestionAutoSuspension;
 import com.joutio.theme.domain.model.QuestionReportRules;
 import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
-import com.joutio.theme.domain.model.Requester;
-import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
 import com.joutio.theme.domain.query.Question;
 import com.joutio.theme.domain.query.QuestionReport;
 import org.axonframework.commandhandling.gateway.CommandGateway;
@@ -80,10 +79,9 @@ public class QuestionReportSuspensionPolicy {
                 reporters.size() + " signalements distincts en " + settings.windowDays() + " jour(s)");
         commands.send(new QuestionCommand.SuspendQuestionCommand(
                 event.questionId(),
-                Requester.system(),
+                PlayerIdentifier.system(),
                 QuestionSuspensionReason.AUTO_REPORT_THRESHOLD,
                 note,
-                event.reportedAt(),
                 event.reportedAt()));
     }
 }

@@ -1,5 +1,6 @@
 package com.joutio.theme.domain.command;
 
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionChoice;
@@ -9,7 +10,6 @@ import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionContents;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
-import com.joutio.theme.domain.model.Requester;
 import org.axonframework.modelling.command.TargetAggregateIdentifier;
 import org.jmolecules.architecture.cqrs.Command;
 import org.jspecify.annotations.Nullable;
@@ -17,9 +17,9 @@ import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 
 /**
- * Commandes d'une question, une par champ et une par transition de statut. Les droits d'un {@link Requester} viennent
- * de son rôle dans l'équipe du sujet, lu par l'agrégat ({@code TopicTeamPort}) ; les commandes du système passent
- * {@link Requester#system()}.
+ * Commandes d'une question, une par champ et une par transition de statut. Chacune porte l'identifiant du demandeur :
+ * ses droits ({@link com.joutio.theme.domain.model.RequesterRights}) et son rôle dans l'équipe du sujet sont lus côté
+ * commande par l'agrégat ; les commandes du système passent le compte système.
  */
 public sealed interface QuestionCommand {
 
@@ -29,64 +29,57 @@ public sealed interface QuestionCommand {
     @Command
     record CreateQuestionCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
+            PlayerIdentifier requesterId,
             TopicIdentifier topicId,
             QuestionContents contents,
             QuestionChoice correctAnswer,
-            @Nullable MediaUrl imageUrl,
-            Instant createdAt) implements QuestionCommand {
+            @Nullable MediaUrl imageUrl) implements QuestionCommand {
     }
 
     /** Le contenu d'une langue, texte, réponses et description de l'image ; une langue nouvelle est ajoutée. */
     @Command
     record UpdateQuestionContentCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
-            QuestionContent content,
-            Instant updatedAt) implements QuestionCommand {
+            PlayerIdentifier requesterId,
+            QuestionContent content) implements QuestionCommand {
     }
 
     /** La bonne réponse, partagée entre les langues. */
     @Command
     record UpdateQuestionCorrectAnswerCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
-            QuestionChoice correctAnswer,
-            Instant updatedAt) implements QuestionCommand {
+            PlayerIdentifier requesterId,
+            QuestionChoice correctAnswer) implements QuestionCommand {
     }
 
     /** L'illustration ; nulle, elle est effacée. */
     @Command
     record UpdateQuestionImageCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
-            @Nullable MediaUrl imageUrl,
-            Instant updatedAt) implements QuestionCommand {
+            PlayerIdentifier requesterId,
+            @Nullable MediaUrl imageUrl) implements QuestionCommand {
     }
 
     /** En attente ou rejetée → approuvée (gestionnaire). */
     @Command
     record ApproveQuestionCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
-            Instant approvedAt) implements QuestionCommand {
+            PlayerIdentifier requesterId) implements QuestionCommand {
     }
 
     /** → rejetée, avec son motif (gestionnaire). */
     @Command
     record RejectQuestionCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
-            ModerationNote reason,
-            Instant rejectedAt) implements QuestionCommand {
+            PlayerIdentifier requesterId,
+            ModerationNote reason) implements QuestionCommand {
     }
 
     /** Rejetée → de nouveau en attente (auteur ou gestionnaire). */
     @Command
     record ResubmitQuestionCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
-            Instant resubmittedAt) implements QuestionCommand {
+            PlayerIdentifier requesterId) implements QuestionCommand {
     }
 
     /**
@@ -96,53 +89,47 @@ public sealed interface QuestionCommand {
     @Command
     record SuspendQuestionCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
+            PlayerIdentifier requesterId,
             QuestionSuspensionReason reason,
             @Nullable ModerationNote note,
-            @Nullable Instant triggerReportedAt,
-            Instant suspendedAt) implements QuestionCommand {
+            @Nullable Instant triggerReportedAt) implements QuestionCommand {
     }
 
     /** Suspendue → approuvée (gestionnaire). */
     @Command
     record ReinstateQuestionCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
-            @Nullable ModerationNote note,
-            Instant reinstatedAt) implements QuestionCommand {
+            PlayerIdentifier requesterId,
+            @Nullable ModerationNote note) implements QuestionCommand {
     }
 
     /** → archivée, consultable mais plus jouée (gestionnaire, ou auteur d'une question en attente ou rejetée). */
     @Command
     record ArchiveQuestionCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
-            @Nullable ModerationNote note,
-            Instant archivedAt) implements QuestionCommand {
+            PlayerIdentifier requesterId,
+            @Nullable ModerationNote note) implements QuestionCommand {
     }
 
     /** Archivée → en attente (gestionnaire). */
     @Command
     record RestoreQuestionCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
-            @Nullable ModerationNote note,
-            Instant restoredAt) implements QuestionCommand {
+            PlayerIdentifier requesterId,
+            @Nullable ModerationNote note) implements QuestionCommand {
     }
 
     /** Supprime la question (gestionnaire, auteur d'une question en attente ou rejetée, ou système). */
     @Command
     record DeleteQuestionCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            Requester requester,
-            Instant deletedAt) implements QuestionCommand {
+            PlayerIdentifier requesterId) implements QuestionCommand {
     }
 
     /** Difficulté calculée depuis les réponses (système). */
     @Command
     record UpdateQuestionDifficultyCommand(
             @TargetAggregateIdentifier QuestionIdentifier questionId,
-            QuestionDifficulty difficulty,
-            Instant updatedAt) implements QuestionCommand {
+            QuestionDifficulty difficulty) implements QuestionCommand {
     }
 }

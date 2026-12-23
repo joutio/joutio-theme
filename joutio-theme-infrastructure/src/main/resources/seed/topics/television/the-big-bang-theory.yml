@@ -22,7 +22,7 @@ topic:
       PLATINE: "String Theorist"
       EMERAUDE: "Nobel Prize Winner"
       DIAMANT: "Eternal Bazinga"
-  imageUrl: wikipedia/television/Jim_Parsons_at_PaleyFest_2013.jpg
+  bannerUrl: wikipedia/television/Jim_Parsons_at_PaleyFest_2013.jpg
   pictogramUrl: pictogrammes/the-big-bang-theory.svg
 questions:
   - text: "Quel est le nom complet de Sheldon Cooper ?"

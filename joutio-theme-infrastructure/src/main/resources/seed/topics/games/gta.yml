@@ -5,7 +5,7 @@ topic:
     en: "Grand Theft Auto"
   description: "La série Grand Theft Auto : épisodes (III, Vice City, San Andreas, IV, V), villes, protagonistes, missions, radios et humour satirique de Rockstar."
   category: GAMES
-  imageUrl: wikipedia/games/Echo_park_lake_with_lotus_flowers_and_Los_Angeles_skyline_in_the_background.jpg
+  bannerUrl: wikipedia/games/Echo_park_lake_with_lotus_flowers_and_Los_Angeles_skyline_in_the_background.jpg
   titles:
     fr:
       FER: "Piéton de Liberty City"

@@ -1,34 +1,32 @@
 package com.joutio.theme.infrastructure.config;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.application.port.out.QuestionRepositoryPort;
+import com.joutio.theme.application.port.out.TopicRepositoryPort;
+import com.joutio.theme.application.port.out.TopicSeedPolicyPort;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.command.TopicCommand;
-import com.joutio.theme.domain.model.Requester;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicSeedPolicyPort;
-import org.axonframework.commandhandling.gateway.CommandGateway;
 import com.joutio.theme.domain.exception.QuestionProblems;
 import com.joutio.theme.domain.exception.TopicProblems;
-import com.joutio.theme.domain.query.Question;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionContent;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.TopicDescriptions;
-import com.joutio.theme.domain.query.Topic;
 import com.joutio.theme.domain.model.TopicStatus;
+import com.joutio.theme.domain.query.Question;
+import com.joutio.theme.domain.query.Topic;
 import com.joutio.theme.infrastructure.config.seed.QuestionIdentity;
 import com.joutio.theme.infrastructure.config.seed.QuestionSeedDefinition;
 import com.joutio.theme.infrastructure.config.seed.SeedDataLoader;
 import com.joutio.theme.infrastructure.config.seed.SeedPacer;
 import com.joutio.theme.infrastructure.config.seed.TopicSeedDefinition;
 import com.joutio.theme.infrastructure.properties.AppProperties;
-
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-
 import org.axonframework.commandhandling.distributed.CommandDispatchException;
+import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.modelling.command.AggregateStreamCreationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,7 +37,6 @@ import org.springframework.web.client.ResourceAccessException;
 
 import java.net.ConnectException;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -258,15 +255,14 @@ public class DataSeeder {
                 // Les sujets du seed sont éditoriaux : badge « Officiel » dès la création.
                 send(new TopicCommand.CreateTopicCommand(
                         topicId,
-                        Requester.system(),
+                        PlayerIdentifier.system(),
                         definition.names(),
                         descriptions(definition),
                         definition.category(),
-                        definition.imageUrl(),
+                        definition.bannerUrl(),
                         definition.pictogramUrl(),
                         definition.titles(),
-                        true,
-                        Instant.now()));
+                        true));
                 createdTopic = true;
                 logger.info("Created topic '{}' ({})", definition.displayName(), topicId);
             } catch (CompletionException e) {
@@ -281,7 +277,7 @@ public class DataSeeder {
 
         Topic topic = awaitTopic(topicId);
         if (!topic.official()) {
-            send(new TopicCommand.UpdateTopicOfficialCommand(topicId, Requester.system(), true, Instant.now()));
+            send(new TopicCommand.UpdateTopicOfficialCommand(topicId, PlayerIdentifier.system(), true));
         }
         if (topic.closed()) {
             logger.warn("Topic {} is closed, skipping", topicId);
@@ -348,7 +344,7 @@ public class DataSeeder {
         Topic refreshed = awaitTopic(topicId);
         if (refreshed.status() == TopicStatus.DRAFT) {
             try {
-                send(new TopicCommand.PublishTopicCommand(topicId, Requester.system(), Instant.now()));
+                send(new TopicCommand.PublishTopicCommand(topicId, PlayerIdentifier.system()));
             } catch (CompletionException e) {
                 if (!isTopicNotInDraft(e)) {
                     throw e;
@@ -382,12 +378,11 @@ public class DataSeeder {
         try {
             send(new QuestionCommand.CreateQuestionCommand(
                     questionId,
-                    Requester.system(),
+                    PlayerIdentifier.system(),
                     topicId,
                     question.contents(),
                     question.correctAnswer(),
-                    question.imageUrl(),
-                    Instant.now()));
+                    question.imageUrl()));
         } catch (CompletionException e) {
             if (!isAggregateAlreadyExists(e)) {
                 throw e;
@@ -405,7 +400,7 @@ public class DataSeeder {
         if (question.difficulty() == null) {
             return;
         }
-        send(new QuestionCommand.UpdateQuestionDifficultyCommand(questionId, question.difficulty(), Instant.now()));
+        send(new QuestionCommand.UpdateQuestionDifficultyCommand(questionId, question.difficulty()));
     }
 
     /**
@@ -418,8 +413,7 @@ public class DataSeeder {
         }
         send(new QuestionCommand.UpdateQuestionDifficultyCommand(
                 existing.questionId(),
-                question.difficulty(),
-                Instant.now()));
+                question.difficulty()));
         return 1;
     }
 
@@ -433,16 +427,15 @@ public class DataSeeder {
         for (QuestionContent content : missing) {
             send(new QuestionCommand.UpdateQuestionContentCommand(
                     existing.questionId(),
-                    Requester.system(),
-                    content,
-                    Instant.now()));
+                    PlayerIdentifier.system(),
+                    content));
         }
         return missing.size();
     }
 
     private void approveQuestion(QuestionIdentifier questionId) {
         try {
-            send(new QuestionCommand.ApproveQuestionCommand(questionId, Requester.system(), Instant.now()));
+            send(new QuestionCommand.ApproveQuestionCommand(questionId, PlayerIdentifier.system()));
         } catch (CompletionException e) {
             if (!isAlreadyApproved(e)) {
                 throw e;

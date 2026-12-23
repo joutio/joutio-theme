@@ -1,23 +1,27 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
+import com.joutio.microservice.core.domain.model.search.FilterOperator;
+import com.joutio.microservice.core.domain.model.search.SortDirection;
 import com.joutio.microservice.core.infrastructure.adapter.AnnotationSearchableEntity;
 import com.joutio.microservice.core.infrastructure.adapter.JpaSearchAdapter;
+import com.joutio.microservice.core.infrastructure.in.api.request.FilterRequest;
 import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
+import com.joutio.microservice.core.infrastructure.in.api.request.SortRequest;
 import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.theme.application.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.TopicCategory;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicTeam;
 import com.joutio.theme.domain.model.TopicTeamRole;
-import com.joutio.theme.domain.port.out.TopicRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicTeamPort;
 import com.joutio.theme.domain.query.Topic;
 import com.joutio.theme.infrastructure.out.persistence.entity.TopicJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.entity.TopicMemberJpaEmbeddable;
+import com.joutio.theme.infrastructure.out.persistence.entity.WorkshopTopicJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.repository.TopicJpaRepository;
+import com.joutio.theme.infrastructure.out.persistence.repository.WorkshopTopicJpaRepository;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,14 +33,17 @@ import java.util.Optional;
 
 @Component
 @SecondaryAdapter
-public class TopicRepositoryAdapter implements TopicRepositoryPort, TopicTeamPort {
+public class TopicRepositoryAdapter implements TopicRepositoryPort {
+
+    private static final SortRequest RECENTLY_UPDATED_FIRST = new SortRequest("updatedAt", SortDirection.DESC);
 
     private final TopicJpaRepository topics;
-    private final JpaSearchAdapter<TopicJpaEntity> search;
+    private final JpaSearchAdapter<WorkshopTopicJpaEntity> memberships;
 
-    public TopicRepositoryAdapter(TopicJpaRepository topics) {
+    public TopicRepositoryAdapter(TopicJpaRepository topics, WorkshopTopicJpaRepository memberships) {
         this.topics = topics;
-        this.search = new JpaSearchAdapter<>(topics, new AnnotationSearchableEntity(TopicJpaEntity.class));
+        this.memberships = new JpaSearchAdapter<>(memberships,
+                new AnnotationSearchableEntity(WorkshopTopicJpaEntity.class), List.of(RECENTLY_UPDATED_FIRST));
     }
 
     @Override
@@ -52,7 +59,6 @@ public class TopicRepositoryAdapter implements TopicRepositoryPort, TopicTeamPor
         entity.setStatus(topic.status().name());
         entity.setCreatorId(topic.creatorId().value());
         entity.setUpdatedBy(topic.updatedBy().value());
-        entity.setImageUrl(MediaUrlMapping.toColumn(topic.imageUrl()));
         entity.setBannerUrl(MediaUrlMapping.toColumn(topic.bannerUrl()));
         entity.setPictogramUrl(MediaUrlMapping.toColumn(topic.pictogramUrl()));
         entity.setTitles(TopicValueMapping.toColumn(topic.titles()));
@@ -80,16 +86,6 @@ public class TopicRepositoryAdapter implements TopicRepositoryPort, TopicTeamPor
 
     @Override
     @Transactional(readOnly = true)
-    public @Nullable TopicTeamRole roleOf(TopicIdentifier topicId, PlayerIdentifier playerId) {
-        Optional<Topic> topic = findById(topicId);
-        if (topic.isEmpty()) {
-            return null;
-        }
-        return topic.get().team().roleOf(playerId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public List<Topic> findAll() {
         return toTopics(topics.findAll());
     }
@@ -100,16 +96,35 @@ public class TopicRepositoryAdapter implements TopicRepositoryPort, TopicTeamPor
         return toTopics(topics.findByMembersMemberId(playerId.value()));
     }
 
+    /** La page des appartenances du membre, puis ses sujets dans l'ordre de la page. */
     @Override
     @Transactional(readOnly = true)
-    public List<Topic> findByCreator(PlayerIdentifier creatorId) {
-        return toTopics(topics.findByCreatorId(creatorId.value()));
+    public SearchResponse<Topic> searchByMember(PlayerIdentifier memberId, SearchRequest request) {
+        List<FilterRequest> filters = new ArrayList<>();
+        if (request.filters() != null) {
+            filters.addAll(request.filters());
+        }
+        filters.add(new FilterRequest("memberId", FilterOperator.EQUALS, memberId.value(), null, null));
+        SearchResponse<WorkshopTopicJpaEntity> page = memberships.findAll(
+                new SearchRequest(request.query(), filters, request.sorts(), request.page()));
+        List<String> topicIds = page.content().stream().map(WorkshopTopicJpaEntity::getTopicId).toList();
+        Map<String, Topic> byId = new HashMap<>();
+        for (TopicJpaEntity entity : topics.findAllById(topicIds)) {
+            byId.put(entity.getTopicId(), toTopic(entity));
+        }
+        return page.map(membership -> byId.get(membership.getTopicId()));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public SearchResponse<Topic> search(SearchRequest request) {
-        return search.findAll(request).map(TopicRepositoryAdapter::toTopic);
+    public long countByCreatorAndStatus(PlayerIdentifier creatorId, TopicStatus status) {
+        return topics.countByCreatorIdAndStatus(creatorId.value(), status.name());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Topic> findByCreator(PlayerIdentifier creatorId) {
+        return toTopics(topics.findByCreatorId(creatorId.value()));
     }
 
     @Override
@@ -139,7 +154,6 @@ public class TopicRepositoryAdapter implements TopicRepositoryPort, TopicTeamPor
                 .status(TopicStatus.valueOf(entity.getStatus()))
                 .creatorId(new PlayerIdentifier(entity.getCreatorId()))
                 .updatedBy(new PlayerIdentifier(entity.getUpdatedBy()))
-                .imageUrl(MediaUrlMapping.toMediaUrl(entity.getImageUrl()))
                 .bannerUrl(MediaUrlMapping.toMediaUrl(entity.getBannerUrl()))
                 .pictogramUrl(MediaUrlMapping.toMediaUrl(entity.getPictogramUrl()))
                 .titles(TopicValueMapping.toTitles(entity.getTitles()))

@@ -1,13 +1,13 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
+import com.joutio.theme.application.port.out.QuestionReportCountRepositoryPort;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.port.out.QuestionReportCountRepositoryPort;
 import com.joutio.theme.domain.query.QuestionReportCount;
 import com.joutio.theme.infrastructure.out.persistence.entity.QuestionReportCountJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.repository.QuestionReportCountJpaRepository;
-import org.springframework.data.domain.Limit;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 

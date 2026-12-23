@@ -18,7 +18,7 @@ public record TopicSeedDefinition(
         TopicNames names,
         @Nullable TopicDescription description,
         TopicCategory category,
-        @Nullable MediaUrl imageUrl,
+        @Nullable MediaUrl bannerUrl,
         @Nullable MediaUrl pictogramUrl,
         TopicTitles titles,
         List<QuestionSeedDefinition> questions) {

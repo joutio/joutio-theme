@@ -152,4 +152,37 @@ public final class TopicProblems {
                     Map.of());
         }
     }
+
+    /**
+     * Publication refusée : le créateur a atteint le plafond de sujets publiés de son plan ({@code limit}) ; {@code
+     * premiumLimit} : celui de Premium.
+     */
+    public static class TopicQuotaExceededProblem extends TopicProblem {
+        public TopicQuotaExceededProblem(String topicId, int limit, int premiumLimit) {
+            super(
+                    topicId,
+                    "urn:joutio:topic:quotaExceeded",
+                    ProblemCategory.BUSINESS_QUOTA_EXCEEDED,
+                    "Topic quota exceeded",
+                    "The creator has reached the maximum number of published topics",
+                    Map.of("limit", limit, "premiumLimit", premiumLimit));
+        }
+    }
+
+    /**
+     * Sujet gelé : son créateur n'est plus Premium et dépasse le plafond gratuit de sujets publiés. Dépublier des
+     * sujets ou repasser Premium lève le gel. {@code limit} : le plafond gratuit, {@code premiumLimit} : celui de
+     * Premium.
+     */
+    public static class TopicOverQuotaProblem extends TopicProblem {
+        public TopicOverQuotaProblem(String topicId, int limit, int premiumLimit, long published) {
+            super(
+                    topicId,
+                    "urn:joutio:topic:overQuota",
+                    ProblemCategory.BUSINESS_INVALID_COMMAND,
+                    "Topic locked",
+                    "The creator exceeds the free published topics limit: unpublish topics or renew Premium to edit",
+                    Map.of("limit", limit, "premiumLimit", premiumLimit, "published", published));
+        }
+    }
 }

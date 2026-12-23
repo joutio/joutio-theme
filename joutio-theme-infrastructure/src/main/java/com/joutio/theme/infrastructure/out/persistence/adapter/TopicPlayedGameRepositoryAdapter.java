@@ -1,8 +1,8 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
+import com.joutio.theme.application.port.out.TopicPlayedGameRepositoryPort;
 import com.joutio.theme.domain.identifier.GameIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.port.out.TopicPlayedGameRepositoryPort;
 import com.joutio.theme.infrastructure.out.persistence.entity.TopicPlayedGameJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.repository.TopicPlayedGameJpaRepository;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;

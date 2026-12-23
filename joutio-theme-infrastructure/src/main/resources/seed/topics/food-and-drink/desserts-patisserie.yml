@@ -22,7 +22,7 @@ topic:
       PLATINE: "Master Pastry Chef"
       EMERAUDE: "Best Craftsman"
       DIAMANT: "Pie King"
-  imageUrl: wikipedia/food-and-drink/Cremebrulee.jpg
+  bannerUrl: wikipedia/food-and-drink/Cremebrulee.jpg
   pictogramUrl: pictogrammes/desserts-patisserie.svg
 questions:
   - text: "Quel est le nom de cette tarte renversée ?"

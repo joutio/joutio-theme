@@ -1,17 +1,14 @@
 package com.joutio.theme.infrastructure.config;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
+import com.joutio.theme.application.port.out.QuestionRepositoryPort;
+import com.joutio.theme.application.port.out.TopicRepositoryPort;
+import com.joutio.theme.application.port.out.TopicSeedPolicyPort;
 import com.joutio.theme.domain.command.QuestionCommand;
 import com.joutio.theme.domain.command.TopicCommand;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
-import com.joutio.theme.domain.query.Question;
 import com.joutio.theme.domain.model.MediaUrl;
 import com.joutio.theme.domain.model.QuestionAnswers;
 import com.joutio.theme.domain.model.QuestionChoice;
@@ -20,16 +17,14 @@ import com.joutio.theme.domain.model.QuestionContents;
 import com.joutio.theme.domain.model.QuestionDifficulty;
 import com.joutio.theme.domain.model.QuestionStatus;
 import com.joutio.theme.domain.model.QuestionText;
-import com.joutio.theme.domain.query.Topic;
 import com.joutio.theme.domain.model.TopicCategory;
 import com.joutio.theme.domain.model.TopicDescription;
 import com.joutio.theme.domain.model.TopicName;
 import com.joutio.theme.domain.model.TopicNames;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicTitles;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicSeedPolicyPort;
+import com.joutio.theme.domain.query.Question;
+import com.joutio.theme.domain.query.Topic;
 import com.joutio.theme.infrastructure.config.seed.QuestionSeedDefinition;
 import com.joutio.theme.infrastructure.config.seed.SeedDataLoader;
 import com.joutio.theme.infrastructure.config.seed.TopicSeedDefinition;
@@ -53,6 +48,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -104,7 +105,7 @@ class DataSeederTest {
 
         TopicCommand.CreateTopicCommand create = only(TopicCommand.CreateTopicCommand.class);
         assertThat(create.official()).isTrue();
-        assertThat(create.requester().staff()).isTrue();
+        assertThat(create.requesterId()).isEqualTo(PlayerIdentifier.system());
         assertThat(create.descriptions().in(Language.FR)).isEqualTo(new TopicDescription("Description"));
         assertThat(sentOf(QuestionCommand.CreateQuestionCommand.class)).hasSize(2);
         assertThat(sentOf(QuestionCommand.ApproveQuestionCommand.class)).hasSize(2);

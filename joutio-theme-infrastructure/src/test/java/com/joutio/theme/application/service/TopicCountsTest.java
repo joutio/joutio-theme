@@ -1,15 +1,14 @@
 package com.joutio.theme.application.service;
 
+import com.joutio.theme.application.port.out.QuestionReportCountRepositoryPort;
+import com.joutio.theme.application.port.out.QuestionRepositoryPort;
+import com.joutio.theme.application.port.out.TopicFollowerRepositoryPort;
+import com.joutio.theme.application.port.out.TopicModerationRepositoryPort;
+import com.joutio.theme.application.port.out.TopicPlayedGameRepositoryPort;
+import com.joutio.theme.application.port.out.TopicPopularityRepositoryPort;
 import com.joutio.theme.domain.identifier.TopicIdentifier;
 import com.joutio.theme.domain.model.QuestionStatus;
-import com.joutio.theme.domain.port.out.QuestionReportCountRepositoryPort;
-import com.joutio.theme.domain.port.out.QuestionRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicFollowerRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicModerationRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicPlayedGameRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicPopularityRepositoryPort;
 import com.joutio.theme.domain.query.TopicPopularity;
-import org.axonframework.queryhandling.QueryUpdateEmitter;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -34,8 +33,7 @@ class TopicCountsTest {
     private final TopicPlayedGameRepositoryPort games = mock(TopicPlayedGameRepositoryPort.class);
     private final QuestionRepositoryPort questions = mock(QuestionRepositoryPort.class);
     private final TopicCounts counts = new TopicCounts(popularities, mock(TopicModerationRepositoryPort.class),
-            followers, games, questions, mock(QuestionReportCountRepositoryPort.class),
-            mock(QueryUpdateEmitter.class));
+            followers, games, questions, mock(QuestionReportCountRepositoryPort.class));
 
     @Test
     void newApprovedQuestion_freshensTheTopic() {
@@ -69,7 +67,6 @@ class TopicCountsTest {
 
     private void current(TopicPopularity popularity) {
         when(popularities.find(TOPIC)).thenReturn(Optional.of(popularity));
-        when(popularities.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     private void sources(int followerCount, int gameCount, int approvedCount) {

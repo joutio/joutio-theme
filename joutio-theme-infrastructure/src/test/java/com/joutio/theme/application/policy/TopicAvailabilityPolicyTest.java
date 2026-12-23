@@ -1,5 +1,8 @@
 package com.joutio.theme.application.policy;
 
+import com.joutio.theme.application.port.out.PlayableQuestionsPort;
+import com.joutio.theme.application.port.out.QuestionReportRepositoryPort;
+import com.joutio.theme.application.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.command.QuestionReportCommand;
 import com.joutio.theme.domain.command.TopicCommand;
 import com.joutio.theme.domain.event.QuestionEvent;
@@ -13,9 +16,6 @@ import com.joutio.theme.domain.model.QuestionReportStatus;
 import com.joutio.theme.domain.model.QuestionSuspensionReason;
 import com.joutio.theme.domain.model.TopicStatus;
 import com.joutio.theme.domain.model.TopicUnpublishReason;
-import com.joutio.theme.domain.port.out.PlayableQuestionsPort;
-import com.joutio.theme.domain.port.out.QuestionReportRepositoryPort;
-import com.joutio.theme.domain.port.out.TopicRepositoryPort;
 import com.joutio.theme.domain.query.QuestionReport;
 import com.joutio.theme.domain.query.Topic;
 import org.axonframework.commandhandling.gateway.CommandGateway;

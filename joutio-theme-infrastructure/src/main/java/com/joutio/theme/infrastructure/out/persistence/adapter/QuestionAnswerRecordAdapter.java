@@ -1,9 +1,9 @@
 package com.joutio.theme.infrastructure.out.persistence.adapter;
 
+import com.joutio.theme.application.port.out.QuestionAnswerRecordPort;
 import com.joutio.theme.domain.identifier.GameIdentifier;
 import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import com.joutio.theme.domain.identifier.QuestionIdentifier;
-import com.joutio.theme.domain.port.out.QuestionAnswerRecordPort;
 import com.joutio.theme.infrastructure.out.persistence.entity.QuestionAnswerRecordJpaEntity;
 import com.joutio.theme.infrastructure.out.persistence.entity.QuestionAnswerRecordKey;
 import com.joutio.theme.infrastructure.out.persistence.repository.QuestionAnswerRecordJpaRepository;

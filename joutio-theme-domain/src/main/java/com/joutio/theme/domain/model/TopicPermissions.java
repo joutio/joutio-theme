@@ -1,5 +1,6 @@
 package com.joutio.theme.domain.model;
 
+import com.joutio.theme.domain.identifier.PlayerIdentifier;
 import org.jmolecules.ddd.types.ValueObject;
 import org.jspecify.annotations.Nullable;
 
@@ -19,10 +20,22 @@ public record TopicPermissions(
         boolean canAddMembers
 ) implements ValueObject {
 
-    public static TopicPermissions forMember(@Nullable TopicTeamRole role, boolean premium) {
+    public static TopicPermissions forMember(@Nullable TopicTeamRole role, PlayerPlan plan) {
         boolean owner = role == TopicTeamRole.CREATOR;
-        boolean premiumAdmin = role == TopicTeamRole.ADMIN && premium;
+        boolean premiumAdmin = role == TopicTeamRole.ADMIN && plan.premium();
         boolean manager = owner || premiumAdmin;
-        return new TopicPermissions(role, role != null, manager, manager, manager && premium);
+        return new TopicPermissions(role, role != null, manager, manager, manager && plan.premium());
+    }
+
+    /**
+     * Modifier, archiver, renvoyer ou supprimer une question : un gestionnaire, toute question ; un membre, les siennes
+     * tant qu'elles sont en attente ou rejetées.
+     */
+    public boolean canEdit(PlayerIdentifier requesterId, PlayerIdentifier authorId, QuestionStatus status) {
+        if (canManage) {
+            return true;
+        }
+        boolean editable = status == QuestionStatus.PENDING || status == QuestionStatus.REJECTED;
+        return canContribute && requesterId.equals(authorId) && editable;
     }
 }

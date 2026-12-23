@@ -136,7 +136,7 @@ public class SeedDataLoader {
             description = valid("topic.description", () -> new TopicDescription(rawTopic.description()));
         }
         TopicCategory category = parseCategory(rawTopic.category());
-        MediaUrl topicImageUrl = validateImageUrl(rawTopic.imageUrl(), "topic.imageUrl");
+        MediaUrl topicBannerUrl = validateImageUrl(rawTopic.bannerUrl(), "topic.bannerUrl");
         MediaUrl topicPictogramUrl = validateImageUrl(rawTopic.pictogramUrl(), "topic.pictogramUrl");
 
         List<RawSeedQuestion> rawQuestions = file.questions();
@@ -176,7 +176,7 @@ public class SeedDataLoader {
             questions.add(new QuestionSeedDefinition(QuestionContents.of(contents), correctAnswer, imageUrl, difficulty));
         }
 
-        return new TopicSeedDefinition(topicId, names, description, category, topicImageUrl, topicPictogramUrl,
+        return new TopicSeedDefinition(topicId, names, description, category, topicBannerUrl, topicPictogramUrl,
                 validateTitles(rawTopic.titles()), List.copyOf(questions));
     }
 
@@ -367,7 +367,7 @@ public class SeedDataLoader {
     }
 
     record RawSeedTopic(String id, Map<String, String> names, String description, String category,
-                        String imageUrl, String pictogramUrl, Map<String, Map<String, String>> titles) {
+                        String bannerUrl, String pictogramUrl, Map<String, Map<String, String>> titles) {
     }
 
     record RawSeedQuestion(String text,

@@ -5,7 +5,7 @@ topic:
     en: "Studio Ghibli"
   description: "Les films du studio Ghibli : Mon voisin Totoro, Le Voyage de Chihiro, Princesse Mononoké, Le Château ambulant, réalismes, personnages, réalisateurs (Miyazaki, Takahata) et musiques de Joe Hisaishi."
   category: ENTERTAINMENT
-  imageUrl: wikipedia/entertainment/Ghibli_Museum_Mitaka_05_(2384482849).jpg
+  bannerUrl: wikipedia/entertainment/Ghibli_Museum_Mitaka_05_(2384482849).jpg
   titles:
     fr:
       FER: "Esprit de la Forêt"
